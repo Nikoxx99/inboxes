@@ -3,6 +3,12 @@
 // so we use relative paths (empty string).
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
+// apiUrl builds an absolute backend URL for plain links (e.g. downloads)
+// that bypass fetch.
+export function apiUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
+
 // Module-level flag to suppress cascading 401 API calls once session expires
 let sessionExpired = false;
 

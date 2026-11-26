@@ -448,6 +448,10 @@ func (h *DraftHandler) Send(w http.ResponseWriter, r *http.Request) {
 			slog.Error("draft: insert email failed", "error", err)
 			return err
 		}
+		if err := tx.SetEmailAttachments(ctx, emailID, claims.OrgID, attachmentIDs); err != nil {
+			slog.Error("draft: link attachments failed", "email_id", emailID, "error", err)
+			return err
+		}
 
 		// Update thread stats
 		if err := tx.UpdateThreadStats(ctx, finalThreadID, claims.OrgID, snippet, fromAddr); err != nil {

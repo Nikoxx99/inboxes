@@ -138,6 +138,7 @@ type EmailStore interface {
 	ResolveFromDisplay(ctx context.Context, orgID, address string) (string, error)
 	LookupDomainByName(ctx context.Context, orgID, domainName string) (string, error)
 	InsertEmail(ctx context.Context, threadID, userID, orgID, domainID, direction, from string, toJSON, ccJSON, bccJSON []byte, subject, bodyHTML, bodyPlain, status string, inReplyTo string, refsJSON []byte) (string, error)
+	SetEmailAttachments(ctx context.Context, emailID, orgID string, ids []string) error
 	UpdateThreadStats(ctx context.Context, threadID, orgID, snippet, lastSender string) error
 	CreateEmailJob(ctx context.Context, orgID, userID, domainID, jobType, emailID, threadID string, resendPayload []byte, draftID *string) (string, error)
 	SearchEmails(ctx context.Context, orgID, query, domainID, label, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error)

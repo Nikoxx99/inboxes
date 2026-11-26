@@ -256,6 +256,10 @@ func (h *EmailHandler) Send(w http.ResponseWriter, r *http.Request) {
 			slog.Error("email: insert email failed", "error", err)
 			return fmt.Errorf("failed to create email")
 		}
+		if err := tx.SetEmailAttachments(ctx, emailID, claims.OrgID, req.AttachmentIDs); err != nil {
+			slog.Error("email: link attachments failed", "email_id", emailID, "error", err)
+			return fmt.Errorf("failed to create email")
+		}
 
 		// Update thread stats
 		if err := tx.UpdateThreadStats(ctx, threadID, claims.OrgID, snippet, req.From); err != nil {

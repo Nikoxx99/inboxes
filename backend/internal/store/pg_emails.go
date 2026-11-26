@@ -158,6 +158,30 @@ func (s *PgStore) InsertEmail(ctx context.Context, threadID, userID, orgID, doma
 	return emailID, err
 }
 
+// SetEmailAttachments links uploaded files to an outbound email. It fills
+// attachment_ids (download access for thread viewers, undo-send restore) and
+// the attachments metadata the thread view renders. IDs outside the org are
+// dropped; order follows the compose window.
+func (s *PgStore) SetEmailAttachments(ctx context.Context, emailID, orgID string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := s.q.Exec(ctx,
+		`UPDATE emails e SET attachment_ids = sub.ids, attachments = sub.meta
+		 FROM (
+		   SELECT COALESCE(jsonb_agg(to_jsonb(a.id::text) ORDER BY u.ord), '[]'::jsonb) AS ids,
+		          COALESCE(jsonb_agg(jsonb_build_object(
+		            'id', a.id::text, 'filename', a.filename,
+		            'content_type', a.content_type, 'size', a.size) ORDER BY u.ord), '[]'::jsonb) AS meta
+		   FROM unnest($3::text[]) WITH ORDINALITY AS u(id, ord)
+		   JOIN attachments a ON a.id::text = u.id AND a.org_id = $2
+		 ) sub
+		 WHERE e.id = $1 AND e.org_id = $2`,
+		emailID, orgID, ids,
+	)
+	return err
+}
+
 func (s *PgStore) UpdateThreadStats(ctx context.Context, threadID, orgID, snippet, lastSender string) error {
 	_, err := s.q.Exec(ctx,
 		`UPDATE threads SET message_count = message_count + 1, last_message_at = now(), snippet = $2, last_sender = $3, updated_at = now()

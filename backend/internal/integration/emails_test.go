@@ -65,6 +65,52 @@ func TestEmailInsertAndRetrieve(t *testing.T) {
 	}
 }
 
+// Sent emails must keep their uploaded files so the thread view can list
+// them and thread viewers can download them.
+func TestSetEmailAttachmentsOnOutbound(t *testing.T) {
+	orgID, userID := seedOrg(t, "email-att-org", "email-att@test.io", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, orgID) })
+	otherOrgID, otherUserID := seedOrg(t, "email-att-other", "email-att-other@test.io", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, otherOrgID) })
+	domainID := seedDomain(t, orgID, "email-att.test")
+	threadID := seedThread(t, orgID, userID, domainID, "Attachment Test")
+	emailID := seedEmail(t, orgID, userID, domainID, threadID, "outbound", "me@email-att.test", "Attachment Test")
+
+	ctx := context.Background()
+	insertAtt := func(org, user, name string) string {
+		var id string
+		if err := testPool.QueryRow(ctx,
+			`INSERT INTO attachments (org_id, user_id, filename, content_type, size, data)
+			 VALUES ($1, $2, $3, 'application/pdf', 4, '\x25504446') RETURNING id`,
+			org, user, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	second := insertAtt(orgID, userID, "b.pdf")
+	first := insertAtt(orgID, userID, "a.pdf")
+	foreign := insertAtt(otherOrgID, otherUserID, "x.pdf")
+
+	if err := testStore.SetEmailAttachments(ctx, emailID, orgID, []string{first, foreign, second}); err != nil {
+		t.Fatalf("SetEmailAttachments: %v", err)
+	}
+
+	emails, err := testStore.GetThreadEmails(ctx, threadID, orgID)
+	if err != nil || len(emails) != 1 {
+		t.Fatalf("GetThreadEmails: %v (%d emails)", err, len(emails))
+	}
+	var ids []string
+	json.Unmarshal(emails[0]["attachment_ids"].(json.RawMessage), &ids)
+	if len(ids) != 2 || ids[0] != first || ids[1] != second {
+		t.Fatalf("attachment_ids = %v, want [%s %s]", ids, first, second)
+	}
+	var meta []map[string]any
+	json.Unmarshal(emails[0]["attachments"].(json.RawMessage), &meta)
+	if len(meta) != 2 || meta[0]["id"] != first || meta[0]["filename"] != "a.pdf" || meta[0]["size"] != float64(4) {
+		t.Fatalf("attachments = %v", meta)
+	}
+}
+
 func TestEmailSearchByKeyword(t *testing.T) {
 	orgID, userID := seedOrg(t, "email-search-org", "email-search@test.io", "Password1")
 	t.Cleanup(func() { cleanupOrg(t, orgID) })

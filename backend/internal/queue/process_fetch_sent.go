@@ -28,10 +28,19 @@ type sentEmailData struct {
 
 // resendAttachment matches a single attachment from the Resend attachments endpoint.
 type resendAttachment struct {
-	ID          string `json:"id"`
 	Filename    string `json:"filename"`
 	ContentType string `json:"content_type"`
 	Size        int    `json:"size"`
+	DownloadURL string `json:"download_url"`
+}
+
+// storedAttachment is the shape the thread view renders. Resend's own
+// attachment id is left out: an id there means a file in our attachments table.
+type storedAttachment struct {
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	Size        int    `json:"size"`
+	URL         string `json:"url,omitempty"`
 }
 
 // resendAttachmentList wraps the Resend GET /emails/{id}/attachments response.
@@ -126,7 +135,11 @@ func (w *EmailWorker) processFetchSent(ctx context.Context, jobID, orgID, userID
 	if attErr == nil {
 		var attList resendAttachmentList
 		if json.Unmarshal(attData, &attList) == nil && len(attList.Data) > 0 {
-			if marshaled, mErr := json.Marshal(attList.Data); mErr == nil {
+			stored := make([]storedAttachment, len(attList.Data))
+			for i, a := range attList.Data {
+				stored[i] = storedAttachment{Filename: a.Filename, ContentType: a.ContentType, Size: a.Size, URL: a.DownloadURL}
+			}
+			if marshaled, mErr := json.Marshal(stored); mErr == nil {
 				attachmentsJSON = marshaled
 			}
 		}

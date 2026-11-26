@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import DOMPurify from "dompurify";
 import { sanitizeEmailHtml, ALLOWED_CSS_PROPERTIES } from "@/lib/sanitize-html";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, apiUrl } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/utils";
 import { useDomains } from "@/contexts/domain-context";
 import { useEmailWindow } from "@/contexts/email-window-context";
@@ -517,7 +517,7 @@ function EmailMessage({
             {email.attachments.map((att, i) => (
               <a
                 key={i}
-                href={att.url}
+                href={att.url || (att.id ? apiUrl(`/api/attachments/${att.id}`) : undefined)}
                 className="flex items-center gap-1.5 text-xs border rounded-md px-2 py-1 hover:bg-muted"
                 download
               >

@@ -104,7 +104,9 @@ export interface Attachment {
   filename: string;
   content_type: string;
   size: number;
-  url: string;
+  // Set for files Resend hosts. Files uploaded through the app carry only
+  // an id and download from /api/attachments/{id}.
+  url?: string;
 }
 
 export interface Alias {
