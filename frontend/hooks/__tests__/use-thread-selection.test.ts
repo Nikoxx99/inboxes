@@ -154,3 +154,24 @@ describe("useThreadSelection", () => {
     expect(result.current.selectedIds.has("a")).toBe(true);
   });
 });
+
+it("drops rows that disappeared instead of selecting a replacement page by count", () => {
+  const {result, rerender} = renderHook(useThreadSelection, {initialProps: ["a", "b"]});
+  act(() => result.current.toggleSelectAll());
+  rerender(["b", "c"]);
+  expect(result.current.allSelected).toBe(false);
+  expect([...result.current.selectedIds]).toEqual(["b"]);
+  act(() => result.current.toggleSelectAll());
+  expect([...result.current.selectedIds]).toEqual(["b", "c"]);
+});
+
+it("tracks shift selection by id after new mail shifts the rows", () => {
+  const {result, rerender} = renderHook(useThreadSelection, {initialProps: ["a", "b", "c"]});
+  act(() => result.current.selectClick("b", 1, false));
+  rerender(["new", "a", "b", "c"]);
+  act(() => result.current.selectClick("c", 3, true));
+  expect([...result.current.selectedIds]).toEqual(["b", "c"]);
+  act(() => result.current.clearSelection());
+  act(() => result.current.selectClick("new", 0, true));
+  expect([...result.current.selectedIds]).toEqual(["new"]);
+});
