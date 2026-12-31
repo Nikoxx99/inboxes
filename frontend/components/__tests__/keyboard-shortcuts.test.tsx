@@ -165,6 +165,17 @@ describe("KeyboardShortcuts", () => {
     expect(queryByTestId("shortcuts-dialog")).toBeInTheDocument();
   });
 
+  it("keeps working while a row checkbox has the focus", () => {
+    const { getByRole } = render(
+      <div>
+        <KeyboardShortcuts onCompose={mockOnCompose} />
+        <input type="checkbox" />
+      </div>
+    );
+    fireEvent.keyDown(getByRole("checkbox"), { key: "j" });
+    expect(mockSetFocusedIndex).toHaveBeenCalledWith(1);
+  });
+
   it("ignores keys in input elements", () => {
     const { container } = render(
       <div>

@@ -224,7 +224,7 @@ export function TipTapEditor({
                 }}
               >
                 <span className="text-base">{item.emoji}</span>
-                <span className="text-muted-foreground">:{item.shortcode}:</span>
+                <span className="truncate text-muted-foreground">:{item.shortcode}:</span>
               </div>
             ))}
           </div>

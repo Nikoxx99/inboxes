@@ -19,8 +19,9 @@ interface KeyboardShortcutsProps {
 
 function isEditableTarget(target: HTMLElement | null): boolean {
   if (!target) return false;
+  // A row checkbox keeps the focus after a click, and nobody types in it.
+  if (target instanceof HTMLInputElement) return target.type !== "checkbox";
   return (
-    target.tagName === "INPUT" ||
     target.tagName === "TEXTAREA" ||
     target.tagName === "SELECT" ||
     target.isContentEditable
