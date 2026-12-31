@@ -154,7 +154,7 @@ export function TipTapEditor({
       ALLOWED_TAGS: ["p", "br", "strong", "em", "a", "div", "span", "blockquote"],
       ALLOWED_ATTR: ["href", "target", "rel"],
     });
-    DOMPurify.removeHook();
+    DOMPurify.removeAllHooks();
     return clean;
   }, [quotedHtml, stripTracking]);
 
