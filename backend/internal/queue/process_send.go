@@ -66,36 +66,40 @@ func (w *EmailWorker) processSend(ctx context.Context, jobID, orgID, userID stri
 		maxRetries: maxRetries,
 	}}
 
-	// Batch collection: grab up to 99 more pending send jobs for same org
-	rows, err := w.store.Q().Query(ctx,
-		`SELECT id, email_id, thread_id, resend_payload, draft_id, user_id, retry_count, max_retries
-		 FROM email_jobs
-		 WHERE org_id = $1 AND status = 'pending' AND job_type = 'send' AND id != $2
-		 ORDER BY created_at ASC
-		 LIMIT 99
-		 FOR UPDATE SKIP LOCKED`,
-		orgID, jobID,
-	)
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var item sendItem
-			if err := rows.Scan(&item.jobID, &item.emailID, &item.threadID, &item.payload, &item.draftID, &item.userID, &item.retryCount, &item.maxRetries); err != nil {
-				continue
+	// Only jobs released to Redis are eligible. Pending rows also include
+	// scheduled sends, undo windows and retries waiting for backoff.
+	ready, err := w.rdb.LRange(ctx, emailJobsQueue, -99, -1).Result()
+	if err == nil && len(ready) > 0 {
+		rows, err := w.store.Q().Query(ctx, `UPDATE email_jobs j SET status='running',heartbeat_at=now(),updated_at=now()
+		 FROM emails e JOIN domains d ON d.id=e.domain_id AND d.org_id=e.org_id
+		 WHERE j.id=ANY($1::uuid[]) AND j.org_id=$2 AND j.status='pending' AND j.job_type='send'
+		 AND j.run_after IS NULL AND j.email_id=e.id AND j.org_id=e.org_id AND d.status='active'
+		 RETURNING j.id,j.email_id,j.thread_id,j.resend_payload,j.draft_id,j.user_id,j.retry_count,j.max_retries`, ready, orgID)
+		if err != nil {
+			slog.Warn("email worker: batch claim failed", "error", err)
+		} else {
+			defer rows.Close()
+			for rows.Next() {
+				var item sendItem
+				if err := rows.Scan(&item.jobID, &item.emailID, &item.threadID, &item.payload, &item.draftID, &item.userID, &item.retryCount, &item.maxRetries); err != nil {
+					slog.Error("email worker: batch scan failed", "error", err)
+					break
+				}
+				items = append(items, item)
 			}
-			items = append(items, item)
+			if err := rows.Err(); err != nil {
+				slog.Error("email worker: batch claim incomplete", "error", err)
+				items = items[:1]
+			}
 		}
-		rows.Close()
-
-		// Mark additional items as running
+	}
+	if len(items) > 1 {
+		pipe := w.rdb.Pipeline()
 		for _, item := range items[1:] {
-			if _, err := w.store.Q().Exec(ctx,
-				`UPDATE email_jobs SET status='running', heartbeat_at=now(), updated_at=now() WHERE id=$1`,
-				item.jobID,
-			); err != nil {
-				slog.Error("email worker: failed to mark batch item running", "job_id", item.jobID, "error", err)
-			}
-			w.rdb.LRem(ctx, emailJobsQueue, 1, item.jobID)
+			pipe.LRem(ctx, emailJobsQueue, 1, item.jobID)
+		}
+		if _, err := pipe.Exec(ctx); err != nil {
+			slog.Warn("email worker: batch queue cleanup failed", "error", err)
 		}
 	}
 

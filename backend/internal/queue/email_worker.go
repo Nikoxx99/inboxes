@@ -141,6 +141,17 @@ func (w *EmailWorker) processJob(ctx context.Context, jobID string) {
 		return
 	}
 
+	// Redis delivery can race another worker or an undo.
+	tag, err := w.store.Q().Exec(ctx, `UPDATE email_jobs SET status='running',heartbeat_at=now(),updated_at=now()
+		 WHERE id=$1 AND status='pending' AND run_after IS NULL`, jobID)
+	if err != nil {
+		slog.Error("email worker: failed to claim job", "job_id", jobID, "error", err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		return
+	}
+
 	// Check org is not deleted
 	var orgDeletedAt *time.Time
 	if err := w.store.Q().QueryRow(ctx,
@@ -173,16 +184,6 @@ func (w *EmailWorker) processJob(ctx context.Context, jobID string) {
 			}
 			return
 		}
-	}
-
-	// Mark running
-	_, err = w.store.Q().Exec(ctx,
-		`UPDATE email_jobs SET status='running', heartbeat_at=now(), updated_at=now() WHERE id=$1`,
-		jobID,
-	)
-	if err != nil {
-		slog.Error("email worker: failed to mark running", "job_id", jobID, "error", err)
-		return
 	}
 
 	slog.Info("email worker: processing job", "job_id", jobID, "type", jobType, "org_id", orgID)
