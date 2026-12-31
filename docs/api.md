@@ -4,11 +4,12 @@ Complete endpoint reference for the Inboxes backend API.
 
 ## Authentication
 
-All protected endpoints require a valid JWT in an `httpOnly` cookie named `token`. The cookie is set on login/signup/claim and cleared on logout.
+All protected endpoints require a valid JWT in an `httpOnly` cookie named `inboxes_session`. The cookie is set on login/signup/claim and cleared on logout.
 
-- **Cookie name:** `token`
+- **Cookie name:** `inboxes_session`, sent only to the app host
 - **Signing:** HMAC-SHA256 (`HS256`)
-- **Expiry:** 7 days
+- **Expiry:** 400 days without use. Each visit extends it, at most once a day
+- **Sessions:** one per browser, up to 20 per user. Renewals and workspace switches keep the same session (`jti`)
 - **Flags:** `HttpOnly`, `SameSite=Lax`, `Secure` (when served over HTTPS), `Path=/`
 
 **JWT claims:** `user_id`, `org_id`, `role` (`admin` | `member`), `jti`, `iat`, `exp`

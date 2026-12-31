@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inboxes/backend/internal/middleware"
 	"github.com/inboxes/backend/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -778,7 +779,7 @@ func TestLogin_Success(t *testing.T) {
 	cookies := w.Result().Cookies()
 	found := false
 	for _, c := range cookies {
-		if c.Name == "token" {
+		if c.Name == middleware.SessionCookie {
 			found = true
 			break
 		}
@@ -915,7 +916,7 @@ func TestVerifyEmail_Success(t *testing.T) {
 	cookies := w.Result().Cookies()
 	found := false
 	for _, c := range cookies {
-		if c.Name == "token" {
+		if c.Name == middleware.SessionCookie {
 			found = true
 		}
 	}
@@ -1201,7 +1202,7 @@ func TestChangePassword_Success(t *testing.T) {
 	cookies := w.Result().Cookies()
 	found := false
 	for _, c := range cookies {
-		if c.Name == "token" {
+		if c.Name == middleware.SessionCookie {
 			found = true
 		}
 	}

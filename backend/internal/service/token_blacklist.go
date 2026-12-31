@@ -10,6 +10,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// SessionLifetime is how long a session lasts without being used. Every visit
+// extends it. 400 days is the longest cookie lifetime browsers accept.
+// Revocations are kept for the same time, so a revoked session stays revoked.
+const SessionLifetime = 400 * 24 * time.Hour
+
 // In-memory fallback caches used when Redis is unavailable.
 // These are package-level so all TokenBlacklist instances share them.
 var (
@@ -55,7 +60,7 @@ func (b *TokenBlacklist) RevokeToken(ctx context.Context, jti string, expiresAt 
 
 // RevokeAllForUser invalidates all tokens issued before now for the given user.
 // Tokens are checked against this timestamp; any token with IssuedAt before
-// the stored value is considered revoked. TTL is 7 days (max token lifetime).
+// the stored value is considered revoked. The record outlives every token it covers.
 // Returns an error if Redis is unavailable.
 func (b *TokenBlacklist) RevokeAllForUser(ctx context.Context, userID string) error {
 	if b == nil || b.rdb == nil {
@@ -67,14 +72,14 @@ func (b *TokenBlacklist) RevokeAllForUser(ctx context.Context, userID string) er
 	// Always write to in-memory cache as fallback
 	revokedUsers.Store(userID, now)
 	go func() {
-		time.Sleep(7 * 24 * time.Hour)
+		time.Sleep(SessionLifetime)
 		// Only clean up if the value hasn't been updated since
 		if val, ok := revokedUsers.Load(userID); ok && val.(int64) == now {
 			revokedUsers.Delete(userID)
 		}
 	}()
 
-	if err := b.rdb.Set(ctx, "token:rv:"+userID, now, 7*24*time.Hour).Err(); err != nil {
+	if err := b.rdb.Set(ctx, "token:rv:"+userID, now, SessionLifetime).Err(); err != nil {
 		slog.Error("token_blacklist: failed to revoke all for user", "user_id", userID, "error", err)
 		return err
 	}
@@ -134,7 +139,8 @@ func (b *TokenBlacklist) IsRevoked(ctx context.Context, jti, userID string, issu
 	return issuedAt.Before(revokedAt)
 }
 
-const maxSessions = 5
+// maxSessions limits the browsers signed in at once per user.
+const maxSessions = 20
 
 // Session represents an active user session tracked in Redis.
 type Session struct {
@@ -142,24 +148,42 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// RegisterSession adds a JTI to the user's session set and evicts oldest sessions
-// beyond the max limit. Fails silently if Redis is unavailable.
+// RegisterSession adds a session to the user's set, or marks it as recently
+// used, and evicts the least recently used sessions beyond the max limit. Fails silently if Redis is unavailable.
 func (b *TokenBlacklist) RegisterSession(ctx context.Context, userID, jti string) {
 	if b == nil || b.rdb == nil {
 		return
 	}
 	key := "sessions:" + userID
 	b.rdb.ZAdd(ctx, key, redis.Z{Score: float64(time.Now().Unix()), Member: jti})
-	b.rdb.Expire(ctx, key, 7*24*time.Hour)
+	b.rdb.Expire(ctx, key, SessionLifetime)
 
 	count, _ := b.rdb.ZCard(ctx, key).Result()
 	if count > maxSessions {
 		oldest, _ := b.rdb.ZRange(ctx, key, 0, count-maxSessions-1).Result()
 		for _, oldJTI := range oldest {
 			b.rdb.ZRem(ctx, key, oldJTI)
-			b.rdb.Set(ctx, "token:bl:"+oldJTI, "1", 7*24*time.Hour)
+			b.rdb.Set(ctx, "token:bl:"+oldJTI, "1", SessionLifetime)
 		}
 	}
+}
+
+// ForgetSession takes one session out of the user's set without revoking it.
+func (b *TokenBlacklist) ForgetSession(ctx context.Context, userID, jti string) {
+	if b == nil || b.rdb == nil {
+		return
+	}
+	b.rdb.ZRem(ctx, "sessions:"+userID, jti)
+}
+
+// MoveSession registers a session under the membership of the workspace it
+// switched to. A session belongs to one membership at a time, so an idle entry
+// left in another workspace can never evict a session in use.
+func (b *TokenBlacklist) MoveSession(ctx context.Context, fromUserID, toUserID, jti string) {
+	if fromUserID != toUserID {
+		b.ForgetSession(ctx, fromUserID, jti)
+	}
+	b.RegisterSession(ctx, toUserID, jti)
 }
 
 // ListSessions returns all active sessions for a user.
@@ -184,7 +208,7 @@ func (b *TokenBlacklist) RevokeSession(ctx context.Context, userID, jti string) 
 		return fmt.Errorf("redis client not available")
 	}
 	b.rdb.ZRem(ctx, "sessions:"+userID, jti)
-	return b.rdb.Set(ctx, "token:bl:"+jti, "1", 7*24*time.Hour).Err()
+	return b.rdb.Set(ctx, "token:bl:"+jti, "1", SessionLifetime).Err()
 }
 
 // ClearSessions removes all tracked sessions for a user.

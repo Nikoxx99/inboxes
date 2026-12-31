@@ -21,6 +21,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Sessions last for months, so a revoked one must survive a crash.
+    command: ["redis-server", "--save", "60", "1"]
     restart: unless-stopped
     volumes:
       - redis_data:/data

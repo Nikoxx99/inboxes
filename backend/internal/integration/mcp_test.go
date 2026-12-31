@@ -61,7 +61,7 @@ func webRequest(t *testing.T, h http.Handler, userID, orgID, role, method, path 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
-	req.AddCookie(&http.Cookie{Name: "token", Value: token})
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec

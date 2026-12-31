@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/inboxes/backend/internal/service"
 )
 
 const testSecret = "test-secret-key-for-unit-tests"
@@ -39,13 +40,13 @@ func TestGenerateToken_Valid(t *testing.T) {
 	if claims.Role != "admin" {
 		t.Errorf("Role: got %q, want %q", claims.Role, "admin")
 	}
-	// Expiry should be ~7 days from now
+	// A session lasts SessionLifetime from now
 	if claims.ExpiresAt == nil {
 		t.Fatal("ExpiresAt is nil")
 	}
 	expiryDiff := time.Until(claims.ExpiresAt.Time)
-	if expiryDiff < 6*24*time.Hour || expiryDiff > 8*24*time.Hour {
-		t.Errorf("ExpiresAt: %v from now, want ~7 days", expiryDiff)
+	if expiryDiff < service.SessionLifetime-time.Hour || expiryDiff > service.SessionLifetime {
+		t.Errorf("ExpiresAt: %v from now, want %v", expiryDiff, service.SessionLifetime)
 	}
 }
 
@@ -106,7 +107,7 @@ func TestAuthMiddleware_InvalidToken(t *testing.T) {
 		t.Error("next handler should not be called")
 	}))
 	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: "garbage-token"})
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: "garbage-token"})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
@@ -139,7 +140,7 @@ func TestAuthMiddleware_ValidToken(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: tokenStr})
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: tokenStr})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	if !called {
@@ -171,7 +172,7 @@ func TestAuthMiddleware_ExpiredToken(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: tokenStr})
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: tokenStr})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
@@ -257,11 +258,11 @@ func TestSetTokenCookie_HTTPS(t *testing.T) {
 	if !cookie.Secure {
 		t.Error("SetTokenCookie(HTTPS): Secure = false, want true")
 	}
-	if cookie.Name != "token" {
-		t.Errorf("SetTokenCookie(HTTPS): Name = %q, want %q", cookie.Name, "token")
+	if cookie.Name != SessionCookie {
+		t.Errorf("SetTokenCookie(HTTPS): Name = %q, want %q", cookie.Name, SessionCookie)
 	}
-	if cookie.Domain != "example.com" {
-		t.Errorf("SetTokenCookie(HTTPS): Domain = %q, want %q", cookie.Domain, "example.com")
+	if cookie.Domain != "" {
+		t.Errorf("SetTokenCookie(HTTPS): Domain = %q, want the app host only", cookie.Domain)
 	}
 }
 
@@ -294,14 +295,14 @@ func TestClearTokenCookie(t *testing.T) {
 	if cookie.MaxAge != -1 {
 		t.Errorf("ClearTokenCookie: MaxAge = %d, want -1", cookie.MaxAge)
 	}
-	if cookie.Name != "token" {
-		t.Errorf("ClearTokenCookie: Name = %q, want %q", cookie.Name, "token")
+	if cookie.Name != SessionCookie {
+		t.Errorf("ClearTokenCookie: Name = %q, want %q", cookie.Name, SessionCookie)
 	}
 	if cookie.Value != "" {
 		t.Errorf("ClearTokenCookie: Value = %q, want empty", cookie.Value)
 	}
-	if cookie.Domain != "example.com" {
-		t.Errorf("ClearTokenCookie: Domain = %q, want %q", cookie.Domain, "example.com")
+	if cookie.Domain != "" {
+		t.Errorf("ClearTokenCookie: Domain = %q, want the app host only", cookie.Domain)
 	}
 }
 
@@ -362,13 +363,13 @@ func TestAuthMiddleware_SlidingRenewal(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: tokenStr})
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: tokenStr})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
 	var renewed string
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "token" {
+		if c.Name == SessionCookie {
 			renewed = c.Value
 		}
 	}
@@ -384,11 +385,57 @@ func TestAuthMiddleware_SlidingRenewal(t *testing.T) {
 	if newClaims.UserID != "user1" || newClaims.OrgID != "org1" || newClaims.Role != "member" {
 		t.Errorf("renewed claims: got %+v", newClaims)
 	}
-	if newClaims.ID == "old-jti" {
-		t.Error("renewed token kept the old JTI")
+	if newClaims.ID != "old-jti" {
+		t.Errorf("renewal must extend the same session, got a new one: %q", newClaims.ID)
 	}
-	if time.Until(newClaims.ExpiresAt.Time) < 6*24*time.Hour {
+	if time.Until(newClaims.ExpiresAt.Time) < service.SessionLifetime-time.Hour {
 		t.Errorf("renewed expiry too short: %v", time.Until(newClaims.ExpiresAt.Time))
+	}
+}
+
+func TestAuthMiddleware_MovesLegacyCookie(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	old, err := jwt.NewWithClaims(jwt.SigningMethodHS256, &Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        "old-jti",
+			IssuedAt:  jwt.NewNumericDate(now.Add(-time.Minute)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(7 * 24 * time.Hour)),
+		},
+		UserID: "user1", OrgID: "org1", Role: "member",
+	}).SignedString([]byte(testSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := AuthMiddleware(testSecret, nil, nil, "https://mail.example.com")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	send := func(cookies ...*http.Cookie) (int, map[string]*http.Cookie) {
+		req := httptest.NewRequest("GET", "/", nil)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		set := map[string]*http.Cookie{}
+		for _, c := range w.Result().Cookies() {
+			set[c.Name] = c
+		}
+		return w.Code, set
+	}
+
+	// Another app on the parent domain can own a cookie with the old name.
+	foreign := &http.Cookie{Name: "token", Value: "another-app"}
+	code, set := send(foreign, &http.Cookie{Name: "token", Value: old})
+	if code != http.StatusOK || set[SessionCookie] == nil {
+		t.Fatalf("legacy session: code=%d cookies=%v", code, set)
+	}
+	if c := set["token"]; c == nil || c.MaxAge != -1 || c.Domain != "example.com" {
+		t.Errorf("legacy cookie not cleared: %+v", c)
+	}
+	if code, set = send(foreign, set[SessionCookie]); code != http.StatusOK || len(set) != 0 {
+		t.Errorf("moved session: code=%d cookies=%v", code, set)
+	}
+	if code, set = send(foreign); code != http.StatusUnauthorized || len(set) != 0 {
+		t.Errorf("foreign cookie only: code=%d cookies=%v", code, set)
 	}
 }
 
@@ -404,12 +451,12 @@ func TestAuthMiddleware_NoRenewalForFreshToken(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: tokenStr})
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: tokenStr})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "token" {
+		if c.Name == SessionCookie {
 			t.Error("fresh token must not be renewed")
 		}
 	}

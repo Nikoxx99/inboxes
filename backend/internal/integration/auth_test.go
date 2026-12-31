@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/inboxes/backend/internal/handler"
+	"github.com/inboxes/backend/internal/middleware"
 	"github.com/inboxes/backend/internal/service"
 )
 
@@ -59,7 +60,7 @@ func TestAuth_SignupAndLogin(t *testing.T) {
 	cookies := w.Result().Cookies()
 	var tokenCookie *http.Cookie
 	for _, c := range cookies {
-		if c.Name == "token" {
+		if c.Name == middleware.SessionCookie {
 			tokenCookie = c
 			break
 		}
@@ -95,7 +96,7 @@ func TestAuth_SignupAndLogin(t *testing.T) {
 	loginCookies := w2.Result().Cookies()
 	found := false
 	for _, c := range loginCookies {
-		if c.Name == "token" && c.Value != "" {
+		if c.Name == middleware.SessionCookie && c.Value != "" {
 			found = true
 			break
 		}
@@ -510,7 +511,7 @@ func TestAuth_LogoutClearsCookie(t *testing.T) {
 	// Verify token cookie was cleared (MaxAge = -1)
 	cookies := w.Result().Cookies()
 	for _, c := range cookies {
-		if c.Name == "token" {
+		if c.Name == middleware.SessionCookie {
 			if c.MaxAge >= 0 {
 				t.Errorf("Logout: token cookie MaxAge = %d, want < 0", c.MaxAge)
 			}
