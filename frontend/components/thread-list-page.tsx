@@ -10,6 +10,7 @@ import { useSyncJob } from "@/hooks/use-sync-job";
 import { ThreadList } from "@/components/thread-list";
 import { ThreadToolbar } from "@/components/thread-toolbar";
 import { ThreadView } from "@/components/thread-view";
+import { setThreadListShortcutController } from "@/components/keyboard-shortcuts";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -211,10 +212,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
   const handleStar = useCallback(
     (threadId: string) => {
-      const thread = threads.find((t) => t.id === threadId);
+      const thread = activeThreads.find((t) => t.id === threadId);
       starMutation.mutate({ threadId, starred: !thread?.labels?.includes("starred") });
     },
-    [starMutation, threads]
+    [starMutation, activeThreads]
   );
 
   const handleAction = useCallback(
@@ -248,13 +249,40 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     }
   }, [selectedThreadId]);
 
+  const handleToggleSelect = useCallback(
+    (id: string) => {
+      setSelectAllPages(false);
+      selection.toggleSelect(id);
+    },
+    [selection.toggleSelect]
+  );
+
+  const handleSelectClick = useCallback(
+    (id: string, index: number, shiftKey: boolean) => {
+      setSelectAllPages(false);
+      selection.selectClick(id, index, shiftKey);
+    },
+    [selection.selectClick]
+  );
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectAllPages(false);
+    selection.toggleSelectAll();
+  }, [selection.toggleSelectAll]);
+
+  const handleSelectIds = useCallback(
+    (ids: string[]) => {
+      setSelectAllPages(false);
+      selection.selectIds(ids);
+    },
+    [selection.selectIds]
+  );
+
   const handleToggleSelectAllPages = useCallback(() => {
     if (selectAllPages) {
-      // Clear select-all-pages mode
       setSelectAllPages(false);
       selection.clearSelection();
     } else {
-      // Enable select-all-pages mode (select all visible first)
       selection.selectIds(activeThreads.map((t) => t.id));
       setSelectAllPages(true);
     }
@@ -357,6 +385,41 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     );
   }, [bulkMutation, label, domainId, qc]);
 
+  const shortcutController = useMemo(
+    () => ({
+      threads: activeThreads,
+      selectedIds: selection.selectedIds,
+      toggleSelect: handleToggleSelect,
+      handleBulkAction,
+      handleRefresh,
+      focusedIndex,
+      setFocusedIndex,
+      handleStar,
+      handleAction,
+      label,
+      domainId,
+      onThreadClick: handleThreadClick,
+    }),
+    [
+      activeThreads,
+      selection.selectedIds,
+      handleToggleSelect,
+      handleBulkAction,
+      handleRefresh,
+      focusedIndex,
+      handleStar,
+      handleAction,
+      label,
+      domainId,
+      handleThreadClick,
+    ]
+  );
+
+  useEffect(() => {
+    setThreadListShortcutController(shortcutController);
+    return () => setThreadListShortcutController(null);
+  }, [shortcutController]);
+
   if (isLoading) {
     return (
       <div className="h-full flex flex-col">
@@ -448,8 +511,8 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
         someSelected={selection.someSelected}
         hasSelection={selection.selectedIds.size > 0}
         selectAllPages={selectAllPages}
-        onToggleSelectAll={selection.toggleSelectAll}
-        onSelectIds={selection.selectIds}
+        onToggleSelectAll={handleToggleSelectAll}
+        onSelectIds={handleSelectIds}
         onToggleSelectAllPages={handleToggleSelectAllPages}
         onBulkAction={handleBulkAction}
         onRefresh={handleRefresh}
@@ -496,9 +559,9 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               selectedId={selectedThreadId ?? undefined}
               selectedIds={selection.selectedIds}
               focusedIndex={focusedIndex}
-              onToggleSelect={selection.toggleSelect}
-              onSelectClick={selection.selectClick}
-              onToggleSelectAll={selection.toggleSelectAll}
+              onToggleSelect={handleToggleSelect}
+              onSelectClick={handleSelectClick}
+              onToggleSelectAll={handleToggleSelectAll}
               onStar={handleStar}
               onAction={handleAction}
               onThreadClick={handleThreadClick}
@@ -520,9 +583,9 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
                 selectedId={selectedThreadId ?? undefined}
                 selectedIds={selection.selectedIds}
                 focusedIndex={focusedIndex}
-                onToggleSelect={selection.toggleSelect}
-              onSelectClick={selection.selectClick}
-                onToggleSelectAll={selection.toggleSelectAll}
+                onToggleSelect={handleToggleSelect}
+                onSelectClick={handleSelectClick}
+                onToggleSelectAll={handleToggleSelectAll}
                 onStar={handleStar}
                 onAction={handleAction}
                 onThreadClick={handleThreadClick}
@@ -535,22 +598,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
   );
 
   return (
-    <ThreadListProvider
-      value={{
-        threads: activeThreads,
-        selectedIds: selection.selectedIds,
-        toggleSelect: selection.toggleSelect,
-        handleBulkAction,
-        handleRefresh,
-        focusedIndex,
-        setFocusedIndex,
-        handleStar,
-        handleAction,
-        label,
-        domainId,
-        onThreadClick: handleThreadClick,
-      }}
-    >
+    <ThreadListProvider value={shortcutController}>
       <div className="h-full flex">
         {/* List pane — hidden on mobile when a thread is selected */}
         <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>

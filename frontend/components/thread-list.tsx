@@ -1,5 +1,6 @@
 "use client";
 
+import { memo, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { cn, formatThreadTime } from "@/lib/utils";
 import { Star, Archive, Trash2, Mail, MailOpen, BellOff, CheckCircle2 } from "lucide-react";
@@ -29,52 +30,49 @@ function UnreadMark() {
   return <span className="mr-2 inline-block h-2 w-2 shrink-0 self-center bg-ink align-middle" aria-hidden="true" />;
 }
 
-function ThreadRow({
-  thread,
-  index,
-  domainId,
-  label,
-  selectedId,
-  selectedIds,
-  focusedIndex,
-  onToggleSelect,
-  onSelectClick,
-  onStar,
-  onAction,
-  onThreadClick,
-  resolveLabel,
-  compact,
-}: {
+interface ThreadRowProps {
   thread: Thread;
   index: number;
   domainId: string;
-  label: Label;
-  selectedId?: string;
-  selectedIds: Set<string>;
-  focusedIndex: number;
+  effectiveLabel: Label;
+  showResolvedLabel: boolean;
+  isSelected: boolean;
+  isFocused: boolean;
+  isActive: boolean;
+  multiDragIds: string[] | null;
   onToggleSelect: (id: string) => void;
   onSelectClick?: (id: string, index: number, shiftKey: boolean) => void;
   onStar: (id: string) => void;
   onAction: (id: string, action: string) => void;
   onThreadClick?: (threadId: string) => void;
-  resolveLabel?: (thread: Thread) => Label;
   compact: boolean;
-}) {
+}
+
+const ThreadRow = memo(function ThreadRow({
+  thread,
+  index,
+  domainId,
+  effectiveLabel,
+  showResolvedLabel,
+  isSelected,
+  isFocused,
+  isActive,
+  multiDragIds,
+  onToggleSelect,
+  onSelectClick,
+  onStar,
+  onAction,
+  onThreadClick,
+  compact,
+}: ThreadRowProps) {
   const router = useRouter();
-  const effectiveLabel = resolveLabel ? resolveLabel(thread) : label;
-  // Include all selected thread IDs in drag data for multi-thread drag
-  const dragThreadIds = selectedIds.has(thread.id) && selectedIds.size > 1
-    ? Array.from(selectedIds)
-    : [thread.id];
+  const dragThreadIds = isSelected && multiDragIds ? multiDragIds : [thread.id];
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: thread.id,
     data: { thread, threadIds: dragThreadIds },
   });
 
-  const isSelected = selectedIds.has(thread.id);
-  const isFocused = index === focusedIndex;
-  const isActive = thread.id === selectedId;
   const isUnread = thread.unread_count > 0;
   const participants = parseParticipants(thread.participant_emails);
   const displayName =
@@ -84,6 +82,11 @@ function ThreadRow({
         ? extractDisplayName(thread.last_sender)
         : extractSender(participants);
 
+  const openThread = () =>
+    onThreadClick
+      ? onThreadClick(thread.id)
+      : router.push(`/d/${domainId}/${encodeURIComponent(effectiveLabel)}/${thread.id}`);
+
   return (
     <div
       ref={setNodeRef}
@@ -91,10 +94,10 @@ function ThreadRow({
       {...attributes}
       role="listitem"
       tabIndex={0}
-      onClick={() => onThreadClick ? onThreadClick(thread.id) : router.push(`/d/${domainId}/${effectiveLabel}/${thread.id}`)}
+      onClick={openThread}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          onThreadClick ? onThreadClick(thread.id) : router.push(`/d/${domainId}/${label}/${thread.id}`);
+        if (e.key === "Enter" && e.target === e.currentTarget) {
+          openThread();
         }
       }}
       data-active={isActive || undefined}
@@ -102,7 +105,6 @@ function ThreadRow({
       data-focused={(isFocused && !isActive && !isSelected) || undefined}
       className={cn(
         "mail-row group grid h-16 w-full cursor-pointer select-none grid-cols-[16px_18px_1fr_auto] items-center gap-2 overflow-hidden px-4 text-left focus-visible:-outline-offset-2",
-        // Columns across the full page, two lines beside an open thread.
         !compact && "md:h-11 md:grid-cols-[16px_18px_minmax(140px,220px)_1fr_104px]",
         isDragging && "opacity-50",
         !isUnread && "text-muted-foreground",
@@ -118,6 +120,7 @@ function ThreadRow({
         <input
           type="checkbox"
           checked={isSelected}
+          aria-label={`Select ${thread.subject || "conversation"}`}
           onClick={(e) =>
             onSelectClick
               ? onSelectClick(thread.id, index, e.shiftKey)
@@ -130,6 +133,7 @@ function ThreadRow({
 
       {/* Star */}
       <button
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
           onStar(thread.id);
@@ -148,12 +152,12 @@ function ThreadRow({
         />
       </button>
 
-      {/* Mobile: two-line layout */}
+      {/* Mobile / compact: two-line layout */}
       <div className={cn("flex min-w-0 flex-col justify-center gap-1", !compact && "md:hidden")}>
         <div className="flex min-w-0 items-baseline">
           {isUnread && <UnreadMark />}
           <span className={cn("text-sm truncate", isUnread ? "font-bold text-foreground" : "font-normal")}>
-            {label === "sent" && <span className="text-muted-foreground font-normal">To </span>}
+            {effectiveLabel === "sent" && <span className="text-muted-foreground font-normal">To </span>}
             {displayName}
           </span>
           {thread.message_count > 1 && (
@@ -182,7 +186,7 @@ function ThreadRow({
         )}
       >
         {isUnread && <UnreadMark />}
-        {label === "sent" && <span className="text-muted-foreground font-normal">To </span>}
+        {effectiveLabel === "sent" && <span className="text-muted-foreground font-normal">To </span>}
         {displayName}
         {thread.message_count > 1 && (
           <span className="text-xs text-muted-foreground ml-1">
@@ -204,9 +208,8 @@ function ThreadRow({
 
       {/* Time / Hover actions */}
       <div className="flex items-center justify-end">
-        {/* Time — always visible on mobile, hidden on desktop hover */}
         <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground md:group-hover:hidden">
-          {resolveLabel && (
+          {showResolvedLabel && (
             <span className="mr-1.5 text-[11px] lowercase text-ink-text">
               {effectiveLabel}
             </span>
@@ -214,10 +217,10 @@ function ThreadRow({
           {formatThreadTime(thread.last_message_at)}
         </span>
 
-        {/* Actions — desktop hover only */}
         <div className="hidden md:group-hover:flex items-center gap-1">
           {effectiveLabel === "failed" && (
             <button
+              type="button"
               title="Dismiss"
               aria-label="Dismiss"
               onClick={(e) => {
@@ -232,6 +235,7 @@ function ThreadRow({
           )}
           {effectiveLabel !== "archive" && (
             <button
+              type="button"
               title="Archive"
               aria-label="Archive"
               onClick={(e) => {
@@ -246,6 +250,7 @@ function ThreadRow({
           )}
           {effectiveLabel !== "trash" && (
             <button
+              type="button"
               title="Trash"
               aria-label="Trash"
               onClick={(e) => {
@@ -259,6 +264,7 @@ function ThreadRow({
             </button>
           )}
           <button
+            type="button"
             title={isUnread ? "Mark read" : "Mark unread"}
             aria-label={isUnread ? "Mark as read" : "Mark as unread"}
             onClick={(e) => {
@@ -278,7 +284,7 @@ function ThreadRow({
       </div>
     </div>
   );
-}
+});
 
 export function ThreadList({
   threads,
@@ -289,37 +295,48 @@ export function ThreadList({
   focusedIndex,
   onToggleSelect,
   onSelectClick,
-  onToggleSelectAll,
   onStar,
   onAction,
   onThreadClick,
   resolveLabel,
 }: ThreadListProps) {
+  const multiDragIds = useMemo(
+    () => (selectedIds.size > 1 ? Array.from(selectedIds) : null),
+    [selectedIds]
+  );
+
   if (threads.length === 0) {
     return null;
   }
 
+  const compact = Boolean(selectedId);
+
   return (
     <div className="divide-y divide-line border-b" role="list" aria-label="Email threads">
-      {threads.map((thread, index) => (
-        <ThreadRow
-          key={thread.id}
-          thread={thread}
-          index={index}
-          domainId={domainId}
-          label={label}
-          selectedId={selectedId}
-          selectedIds={selectedIds}
-          focusedIndex={focusedIndex}
-          onToggleSelect={onToggleSelect}
-          onSelectClick={onSelectClick}
-          onStar={onStar}
-          onAction={onAction}
-          onThreadClick={onThreadClick}
-          resolveLabel={resolveLabel}
-          compact={!!selectedId}
-        />
-      ))}
+      {threads.map((thread, index) => {
+        const isSelected = selectedIds.has(thread.id);
+        const effectiveLabel = resolveLabel ? resolveLabel(thread) : label;
+        return (
+          <ThreadRow
+            key={thread.id}
+            thread={thread}
+            index={index}
+            domainId={domainId}
+            effectiveLabel={effectiveLabel}
+            showResolvedLabel={Boolean(resolveLabel)}
+            isSelected={isSelected}
+            isFocused={index === focusedIndex}
+            isActive={thread.id === selectedId}
+            multiDragIds={isSelected ? multiDragIds : null}
+            onToggleSelect={onToggleSelect}
+            onSelectClick={onSelectClick}
+            onStar={onStar}
+            onAction={onAction}
+            onThreadClick={onThreadClick}
+            compact={compact}
+          />
+        );
+      })}
     </div>
   );
 }

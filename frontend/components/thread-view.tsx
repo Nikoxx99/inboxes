@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import DOMPurify from "dompurify";
-import { sanitizeEmailHtml, ALLOWED_CSS_PROPERTIES } from "@/lib/sanitize-html";
+import { sanitizeEmailHtml } from "@/lib/sanitize-html";
 import { toast } from "sonner";
 import { api, apiUrl } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/utils";
@@ -41,10 +41,16 @@ interface ThreadViewProps {
   onBack?: () => void;
 }
 
-function formatSenderName(email: string): string {
-  const name = email.match(/^\s*"?([^"<]+?)"?\s*</)?.[1];
+export function extractEmailAddress(raw: string): string {
+  const match = raw.match(/<([^>]+)>/);
+  return (match ? match[1] : raw).trim();
+}
+
+export function formatSenderName(email: string): string {
+  const name = email.match(/^\s*"?([^"<]+?)"?\s*</)?.[1]?.trim();
   if (name) return name;
-  const local = email.split("@")[0] || email;
+  const address = extractEmailAddress(email);
+  const local = address.split("@")[0] || address;
   return local
     .replace(/[._-]/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -126,7 +132,7 @@ export function ThreadView({
         .then(() => qc.invalidateQueries({ queryKey: queryKeys.domains.unreadCounts() }))
         .catch(() => toast.error("Failed to mark as read"));
     }
-  }, [thread, threadId, qc]);
+  }, [thread, threadId, domainId, qc]);
 
   // Reset state when threadId changes
   useEffect(() => {
@@ -173,6 +179,14 @@ export function ThreadView({
 
   const emails = thread.emails || [];
   const lastEmail = emails[emails.length - 1];
+  const failedIds = emails
+    .filter(
+      (e) =>
+        e.direction === "outbound" &&
+        (e.status === "failed" || e.status === "bounced") &&
+        !e.dismissed_at
+    )
+    .map((e) => e.id);
 
   function handleReply(email: Email, mode: "reply" | "replyAll" | "forward") {
     if (!thread) return;
@@ -251,6 +265,7 @@ export function ThreadView({
             onClick={handleStar}
             disabled={isBusy}
             title={hasLabel(thread, "starred") ? "Unstar" : "Star"}
+            aria-label={hasLabel(thread, "starred") ? "Unstar" : "Star"}
           >
             <Star
               className={`h-4 w-4 ${hasLabel(thread, "starred") ? "text-ink-text fill-ink-text" : ""}`}
@@ -262,6 +277,7 @@ export function ThreadView({
             onClick={handleMute}
             disabled={isBusy}
             title={hasLabel(thread, "muted") ? "Unmute" : "Mute"}
+            aria-label={hasLabel(thread, "muted") ? "Unmute" : "Mute"}
           >
             {hasLabel(thread, "muted") ? (
               <BellOff className="h-4 w-4 text-muted-foreground" />
@@ -277,6 +293,7 @@ export function ThreadView({
               handleAction(thread.unread_count > 0 ? "read" : "unread")
             }
             title={thread.unread_count > 0 ? "Mark read" : "Mark unread"}
+            aria-label={thread.unread_count > 0 ? "Mark read" : "Mark unread"}
           >
             {thread.unread_count > 0 ? (
               <MailOpen className="h-4 w-4" />
@@ -284,7 +301,6 @@ export function ThreadView({
               <Mail className="h-4 w-4" />
             )}
           </Button>
-          {/* Primary: Archive or Move to Inbox */}
           {(label === "trash" || label === "archive" || label === "spam") ? (
             <Button
               variant="ghost"
@@ -292,6 +308,7 @@ export function ThreadView({
               disabled={isBusy}
               onClick={() => handleAction("move:inbox")}
               title="Move to Inbox"
+              aria-label="Move to Inbox"
             >
               <Inbox className="h-4 w-4" />
             </Button>
@@ -302,11 +319,11 @@ export function ThreadView({
               disabled={isBusy}
               onClick={() => handleAction("archive")}
               title="Archive"
+              aria-label="Archive"
             >
               <Archive className="h-4 w-4" />
             </Button>
           )}
-          {/* Report Spam — not on sent or spam */}
           {label !== "sent" && label !== "spam" && (
             <Button
               variant="ghost"
@@ -314,11 +331,11 @@ export function ThreadView({
               disabled={isBusy}
               onClick={() => handleAction("spam")}
               title="Report spam"
+              aria-label="Report spam"
             >
               <AlertTriangle className="h-4 w-4" />
             </Button>
           )}
-          {/* Destructive: Trash or Delete permanently */}
           {label === "trash" ? (
             <Button
               variant="ghost"
@@ -326,6 +343,7 @@ export function ThreadView({
               disabled={isBusy}
               onClick={() => handleAction("delete")}
               title="Delete permanently"
+              aria-label="Delete permanently"
               className="text-destructive hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
@@ -337,6 +355,7 @@ export function ThreadView({
               disabled={isBusy}
               onClick={() => handleAction("trash")}
               title="Trash"
+              aria-label="Trash"
             >
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -354,16 +373,6 @@ export function ThreadView({
         </h2>
         {emails.map((email, i) => {
           const isLast = i === emails.length - 1;
-          // Dismiss acts on the whole thread: every undismissed failure goes
-          // at once, so the thread fully leaves the Failed view.
-          const failedIds = emails
-            .filter(
-              (e) =>
-                e.direction === "outbound" &&
-                (e.status === "failed" || e.status === "bounced") &&
-                !e.dismissed_at
-            )
-            .map((e) => e.id);
           return (
             <div key={email.id} ref={isLast ? lastMessageRef : undefined}>
               <EmailMessage
@@ -435,24 +444,32 @@ function EmailMessage({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [showImages, setShowImages] = useState(false);
 
-  const sanitized = email.body_html
-    ? sanitizeEmailHtml(email.body_html, showImages, stripTracking)
-    : null;
+  const senderName = formatSenderName(email.from_address);
+  const senderAddress = extractEmailAddress(email.from_address);
+  const senderInitial = (senderName.charAt(0) || senderAddress.charAt(0) || "?").toUpperCase();
+
+  const sanitized = useMemo(
+    () =>
+      expanded && email.body_html
+        ? sanitizeEmailHtml(email.body_html, showImages, stripTracking)
+        : null,
+    [expanded, email.body_html, showImages, stripTracking]
+  );
 
   if (!expanded) {
-    // Collapsed: thin Gmail-style row — just sender, snippet, time
     return (
       <button
+        type="button"
         onClick={() => setExpanded(true)}
         className="flex w-full items-center gap-3 border-t py-3 text-left transition-colors hover:bg-plate"
         aria-expanded={false}
-        aria-label={`Expand email from ${formatSenderName(email.from_address)}`}
+        aria-label={`Expand email from ${senderName}`}
       >
         <div className="flex h-8 w-8 shrink-0 items-center justify-center bg-plate-2 font-cond text-base font-medium">
-          {email.from_address.charAt(0).toUpperCase()}
+          {senderInitial}
         </div>
         <span className="shrink-0 text-[13px] font-bold">
-          {formatSenderName(email.from_address)}
+          {senderName}
         </span>
         <span className="text-[13px] text-muted-foreground truncate flex-1 min-w-0">
           {email.body_plain?.slice(0, 100)}
@@ -464,40 +481,48 @@ function EmailMessage({
     );
   }
 
-  // Expanded: full email card
   return (
     <div className="border-t">
-      <button
-        onClick={() => setExpanded(false)}
-        className="flex w-full items-center gap-3 py-3 text-left"
-        aria-expanded={true}
-        aria-label={`Collapse email from ${formatSenderName(email.from_address)}`}
-      >
-        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center bg-foreground font-cond text-xl font-medium text-background">
-          {email.from_address.charAt(0).toUpperCase()}
+      <div className="flex w-full items-center gap-3 py-3 text-left">
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          aria-expanded={true}
+          aria-label={`Collapse email from ${senderName}`}
+          className="relative flex h-10 w-10 shrink-0 items-center justify-center bg-foreground font-cond text-xl font-medium text-background"
+        >
+          {senderInitial}
           {email.is_read === false && (
             <span className="absolute -right-1 -top-1 h-3.5 w-3.5 bg-ink border-2 border-background" />
           )}
-        </div>
+        </button>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
             <ContactCard email={email.from_address}>
               <span className="truncate text-sm font-bold">
-                {formatSenderName(email.from_address)}
+                {senderName}
               </span>
             </ContactCard>
-            <span className="hidden md:inline text-xs text-muted-foreground truncate">
-              {email.from_address}
-            </span>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="hidden md:inline text-xs text-muted-foreground truncate hover:text-foreground"
+            >
+              {senderAddress}
+            </button>
             {email.direction === "outbound" && (
               <StatusBadge status={email.status} />
             )}
-            <span className="text-xs text-muted-foreground shrink-0 ml-auto">
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="text-xs text-muted-foreground shrink-0 ml-auto hover:text-foreground"
+            >
               {formatRelativeTime(email.created_at)}
-            </span>
+            </button>
           </div>
         </div>
-      </button>
+      </div>
 
       <div className="pb-6">
         {email.direction === "outbound" &&
@@ -689,26 +714,24 @@ function StatusBadge({ status }: { status: string }) {
 // ─── BCC Display ────────────────────────────────────────────────────────
 
 function BccLine({ email }: { email: Email }) {
+  const { activeDomain } = useDomains();
   const bccAddresses = parseAddresses(email.bcc_addresses);
   if (bccAddresses.length === 0) return null;
 
-  // Outbound: you sent it — show full BCC list
   if (email.direction === "outbound") {
     return <p>Bcc: {bccAddresses.join(", ")}</p>;
   }
 
-  // Inbound: check if you were BCC'd (your address is in BCC but not in TO/CC)
-  const toAddresses = parseAddresses(email.to_addresses);
-  const ccAddresses = parseAddresses(email.cc_addresses);
-  const { activeDomain } = useDomains();
-  const domainName = activeDomain?.domain || "";
+  const domainName = (activeDomain?.domain || "").toLowerCase();
+  if (!domainName) return null;
 
-  const isBccRecipient = bccAddresses.some(
-    (a) =>
-      a.endsWith(`@${domainName}`) &&
-      !toAddresses.includes(a) &&
-      !ccAddresses.includes(a)
-  );
+  const toNormalized = new Set(parseAddresses(email.to_addresses).map((a) => extractEmailAddress(a).toLowerCase()));
+  const ccNormalized = new Set(parseAddresses(email.cc_addresses).map((a) => extractEmailAddress(a).toLowerCase()));
+
+  const isBccRecipient = bccAddresses.some((a) => {
+    const addr = extractEmailAddress(a).toLowerCase();
+    return addr.endsWith(`@${domainName}`) && !toNormalized.has(addr) && !ccNormalized.has(addr);
+  });
 
   if (isBccRecipient) {
     return <p>Bcc: you</p>;
@@ -716,8 +739,6 @@ function BccLine({ email }: { email: Email }) {
 
   return null;
 }
-
-// ─── Helpers ───────────────────────────────────────────────────────────
 
 function parseAddresses(raw: string[] | string): string[] {
   if (Array.isArray(raw)) return raw;
@@ -727,14 +748,13 @@ function parseAddresses(raw: string[] | string): string[] {
   return [];
 }
 
-function getReplyFromAddress(emails: Email[], domainName: string): string {
-  // Find the last outbound email's from address
+export function getReplyFromAddress(emails: Email[], domainName: string): string {
+  const lowerDomain = domainName.toLowerCase();
   for (let i = emails.length - 1; i >= 0; i--) {
     if (emails[i].direction === "outbound") {
-      return emails[i].from_address;
+      return extractEmailAddress(emails[i].from_address);
     }
   }
-  // No outbound emails yet — use the address the last inbound was sent to (check TO, CC, BCC)
   for (let i = emails.length - 1; i >= 0; i--) {
     if (emails[i].direction === "inbound") {
       const allAddrs = [
@@ -742,14 +762,16 @@ function getReplyFromAddress(emails: Email[], domainName: string): string {
         ...parseAddresses(emails[i].cc_addresses),
         ...parseAddresses(emails[i].bcc_addresses),
       ];
-      const match = allAddrs.find((a) => a.endsWith(`@${domainName}`));
+      const match = allAddrs
+        .map(extractEmailAddress)
+        .find((addr) => addr.toLowerCase().endsWith(`@${lowerDomain}`));
       if (match) return match;
     }
   }
   return `hello@${domainName}`;
 }
 
-function getReplyRecipients(
+export function getReplyRecipients(
   lastEmail: Email,
   mode: "reply" | "replyAll" | "forward",
   myAddress: string
@@ -758,42 +780,52 @@ function getReplyRecipients(
     return { defaultTo: [], defaultCc: [] };
   }
 
+  const myLower = extractEmailAddress(myAddress).toLowerCase();
   const toAddresses = parseAddresses(lastEmail.to_addresses);
   const ccAddresses = parseAddresses(lastEmail.cc_addresses);
   const bccAddresses = parseAddresses(lastEmail.bcc_addresses);
 
-  // If I was BCC'd, reply only to sender — never expose other recipients
   const isBccRecipient =
     lastEmail.direction === "inbound" &&
-    bccAddresses.includes(myAddress);
+    bccAddresses.some((a) => extractEmailAddress(a).toLowerCase() === myLower);
 
   if (isBccRecipient) {
     const replyTarget =
       lastEmail.reply_to_addresses?.length
         ? lastEmail.reply_to_addresses[0]
         : lastEmail.from_address;
-    return { defaultTo: [replyTarget], defaultCc: [] };
+    return { defaultTo: [extractEmailAddress(replyTarget)], defaultCc: [] };
   }
 
   if (lastEmail.direction === "outbound") {
-    // Replying to our own sent email — keep same recipients
     if (mode === "replyAll") {
-      const allCc = ccAddresses.filter((a) => a !== myAddress);
-      return { defaultTo: toAddresses, defaultCc: allCc };
+      const allCc = ccAddresses
+        .map(extractEmailAddress)
+        .filter((a) => a.toLowerCase() !== myLower);
+      return { defaultTo: toAddresses.map(extractEmailAddress), defaultCc: allCc };
     }
-    return { defaultTo: toAddresses, defaultCc: [] };
+    return { defaultTo: toAddresses.map(extractEmailAddress), defaultCc: [] };
   }
 
-  // Inbound — reply to Reply-To address if present, otherwise From
-  const replyTarget =
+  const replyTarget = extractEmailAddress(
     lastEmail.reply_to_addresses?.length
       ? lastEmail.reply_to_addresses[0]
-      : lastEmail.from_address;
+      : lastEmail.from_address
+  );
+  const replyTargetLower = replyTarget.toLowerCase();
+  const fromLower = extractEmailAddress(lastEmail.from_address).toLowerCase();
 
   if (mode === "replyAll") {
-    const allRecipients = [...toAddresses, ...ccAddresses].filter(
-      (a) => a !== myAddress && a !== replyTarget && a !== lastEmail.from_address
-    );
+    const seen = new Set([myLower, replyTargetLower, fromLower]);
+    const allRecipients: string[] = [];
+    for (const raw of [...toAddresses, ...ccAddresses]) {
+      const addr = extractEmailAddress(raw);
+      const lower = addr.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        allRecipients.push(addr);
+      }
+    }
     return { defaultTo: [replyTarget], defaultCc: allRecipients };
   }
   return { defaultTo: [replyTarget], defaultCc: [] };
@@ -819,7 +851,9 @@ function escapeHtml(str: string): string {
 function getQuotedHtml(email: Email, mode: "reply" | "replyAll" | "forward"): string {
   const date = escapeHtml(new Date(email.created_at).toLocaleString());
   const sender = escapeHtml(email.from_address);
-  const sanitizedBody = DOMPurify.sanitize(email.body_html || email.body_plain || "");
+  const sanitizedBody = email.body_html
+    ? DOMPurify.sanitize(email.body_html)
+    : escapeHtml(email.body_plain || "").replace(/\n/g, "<br>");
 
   if (mode === "forward") {
     const toAddresses = escapeHtml(parseAddresses(email.to_addresses).join(", "));

@@ -9,16 +9,27 @@ interface ContactCardProps {
   children: React.ReactNode;
 }
 
-function getInitials(email: string): string {
-  const local = email.split("@")[0] || "";
-  return local.charAt(0).toUpperCase();
+const CARD_WIDTH = 300;
+const VIEWPORT_PADDING = 8;
+
+function extractAddress(raw: string): string {
+  const match = raw.match(/<([^>]+)>/);
+  return (match ? match[1] : raw).trim();
 }
 
-function getDisplayName(email: string): string {
-  const local = email.split("@")[0] || email;
+function getDisplayName(raw: string): string {
+  const named = raw.match(/^\s*"?([^"<]+?)"?\s*</)?.[1]?.trim();
+  if (named) return named;
+  const address = extractAddress(raw);
+  const local = address.split("@")[0] || address;
   return local
     .replace(/[._-]/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getInitials(raw: string): string {
+  const display = getDisplayName(raw);
+  return (display.charAt(0) || extractAddress(raw).charAt(0) || "?").toUpperCase();
 }
 
 export function ContactCard({ email, children }: ContactCardProps) {
@@ -27,6 +38,9 @@ export function ContactCard({ email, children }: ContactCardProps) {
   const triggerRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  const address = extractAddress(email);
+  const displayName = getDisplayName(email);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -43,7 +57,10 @@ export function ContactCard({ email, children }: ContactCardProps) {
       }
     }
     function handleEscape(e: KeyboardEvent) {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        close();
+      }
     }
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleEscape);
@@ -53,13 +70,17 @@ export function ContactCard({ email, children }: ContactCardProps) {
     };
   }, [open, close]);
 
-  const copyTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(email);
-    setCopied(true);
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable or permission denied
+    }
   }
 
   useEffect(() => {
@@ -74,7 +95,12 @@ export function ContactCard({ email, children }: ContactCardProps) {
       e.preventDefault();
       if (!open && triggerRef.current) {
         const rect = triggerRef.current.getBoundingClientRect();
-        setPos({ top: rect.bottom + window.scrollY + 4, left: rect.left + window.scrollX });
+        const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - CARD_WIDTH - VIEWPORT_PADDING);
+        const clampedLeft = Math.min(Math.max(VIEWPORT_PADDING, rect.left), maxLeft);
+        setPos({
+          top: rect.bottom + window.scrollY + 4,
+          left: clampedLeft + window.scrollX,
+        });
       }
       setOpen((v) => !v);
     },
@@ -102,7 +128,7 @@ export function ContactCard({ email, children }: ContactCardProps) {
           <div
             ref={cardRef}
             style={{ position: "absolute", top: pos.top, left: pos.left }}
-            className="edge z-50 w-[300px] bg-popover p-4 outline outline-1 outline-line"
+            className="edge z-50 w-[300px] max-w-[calc(100vw-16px)] bg-popover p-4 outline outline-1 outline-line"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -111,15 +137,16 @@ export function ContactCard({ email, children }: ContactCardProps) {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="truncate text-sm font-bold">
-                  {getDisplayName(email)}
+                  {displayName}
                 </p>
                 <p className="text-xs text-muted-foreground truncate">
-                  {email}
+                  {address}
                 </p>
               </div>
             </div>
             <div className="mt-3 border-t pt-2">
               <button
+                type="button"
                 onClick={handleCopy}
                 className="flex items-center gap-2 text-xs lowercase text-muted-foreground hover:text-foreground w-full px-1 py-1.5 hover:bg-plate-2 transition-colors"
               >

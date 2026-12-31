@@ -361,4 +361,26 @@ describe("ThreadToolbar", () => {
     );
     expect(screen.getByTitle("Report spam")).toBeInTheDocument();
   });
+
+  it("closes dropdown menus on Escape and keeps only one open at a time", () => {
+    render(
+      <ThreadToolbar
+        {...baseProps}
+        selectedIds={new Set(["t1"])}
+        hasSelection={true}
+        onSnooze={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTitle("Snooze"));
+    expect(screen.getByText("Later today")).toBeInTheDocument();
+
+    // Opening Move closes Snooze
+    fireEvent.click(screen.getByTitle("Move to (v)"));
+    expect(screen.queryByText("Later today")).not.toBeInTheDocument();
+    expect(screen.getByText("Archive")).toBeInTheDocument();
+
+    // Escape closes Move
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Archive")).not.toBeInTheDocument();
+  });
 });

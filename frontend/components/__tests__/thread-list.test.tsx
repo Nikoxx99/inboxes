@@ -244,4 +244,23 @@ describe("ThreadList", () => {
     const recipientNames = screen.getAllByText(/recipient/);
     expect(recipientNames.length).toBeGreaterThan(0);
   });
+
+  it("Enter navigates using resolveLabel and ignores Enter on child buttons", () => {
+    const thread = mkThread("t1", "Archived match", 0, ["archive"]);
+    render(
+      <ThreadList
+        {...baseProps}
+        label="inbox"
+        threads={[thread]}
+        resolveLabel={() => "archive"}
+      />
+    );
+    const starBtn = screen.getByLabelText("Star");
+    fireEvent.keyDown(starBtn, { key: "Enter" });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    const row = screen.getByRole("listitem");
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(mockPush).toHaveBeenCalledWith("/d/d1/archive/t1");
+  });
 });
