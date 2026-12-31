@@ -3,7 +3,7 @@
 ## Quick Start (Docker Compose)
 
 ```bash
-git clone https://github.com/headswim/inboxes.git && cd inboxes
+git clone https://github.com/Nikoxx99/inboxes.git && cd inboxes
 cp .env.example .env
 # Edit .env - at minimum set: DOMAIN, ENCRYPTION_KEY, SESSION_SECRET, PUBLIC_URL, POSTGRES_PASSWORD
 docker compose up -d
@@ -114,7 +114,7 @@ docker-compose.yml interpolation
 
 | Variable | Used for |
 |----------|----------|
-| `APP_URL` | Cookie domain, password reset links, Stripe redirect URLs, WebSocket URL derivation, `/api/config` response |
+| `APP_URL` | Cookie security, password reset links, Stripe redirect URLs, WebSocket URL derivation, `/api/config` response |
 | `PUBLIC_URL` | Resend webhook callback URL registered during onboarding (`PUBLIC_URL + /api/webhooks/resend/{orgId}`) |
 
 In most setups both resolve to `https://mail.yourdomain.com`. They exist as separate variables because in some architectures the public-facing URL (for webhooks from Resend) differs from the app URL (for the browser).
@@ -264,7 +264,7 @@ Push to the GitHub repo, then either let Coolify auto-deploy (if configured) or 
 
 ### Prerequisites
 
-macOS: PostgreSQL 13+, Go 1.23+, Node 18+, Redis 6+.
+macOS: PostgreSQL 13+, Go 1.26+, Node 20+, Redis 6+.
 
 ### Automated Setup
 
@@ -273,7 +273,7 @@ macOS: PostgreSQL 13+, Go 1.23+, Node 18+, Redis 6+.
 ./scripts/setup.sh
 
 # Or via curl (clones the repo into ~/inboxes):
-curl -fsSL https://raw.githubusercontent.com/headswim/inboxes/main/scripts/setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Nikoxx99/inboxes/master/scripts/setup.sh | bash
 ```
 
 `setup.sh` installs dependencies via Homebrew, starts Postgres and Redis, creates the database, generates `.env` with random secrets, and runs `npm install` for the frontend.
@@ -313,7 +313,7 @@ The frontend's `next.config.js` includes a rewrite rule that proxies `/api/*` re
 | "ENCRYPTION_KEY must decode to 32 bytes" | Wrong format | Must be base64-encoded 32 bytes, not hex or plain text |
 | "SESSION_SECRET must be at least 32 characters" | Too short | Use `openssl rand -hex 32` for a 64-character hex string |
 | Webhook emails not arriving | `PUBLIC_URL` wrong or unreachable from internet | Verify `PUBLIC_URL` is externally reachable. Check Resend dashboard for webhook delivery status |
-| Login doesn't persist across refreshes | `APP_URL` doesn't match browser URL | Cookie domain is derived from `APP_URL`. Ensure it matches what the browser sees |
+| Login doesn't persist across refreshes | `APP_URL` is `https` but the browser uses `http` | The session cookie is `Secure` when `APP_URL` starts with `https`. Open the app at the exact `APP_URL` |
 | WebSocket won't connect | `DOMAIN` mismatch or mixed http/https | Frontend derives `wss://${DOMAIN}` for WebSocket. Ensure `DOMAIN` matches the actual domain and TLS is working |
 | Emails not arriving in Resend | DNS not configured | Check MX, SPF, DKIM records in Resend dashboard for each receiving domain |
 | "PUBLIC_URL points to localhost" warning | Local dev setup | Expected in local dev. For production, set `PUBLIC_URL` to the externally reachable URL. Use ngrok or Cloudflare Tunnel during local testing if you need webhooks |

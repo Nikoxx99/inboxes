@@ -185,8 +185,10 @@ openssl rand -base64 32
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PUBLIC_URL` | `http://localhost:8080` | Publicly reachable URL for Resend webhook callbacks. Must be a valid HTTP/HTTPS URL |
-| `APP_URL` | `http://localhost:3000` | Frontend URL. Used for CORS origin, cookie domain, and redirect URLs. Must be a valid HTTP/HTTPS URL |
+| `APP_URL` | `http://localhost:3000` | Frontend URL. Used for CORS origin, cookie security, and redirect URLs. Must be a valid HTTP/HTTPS URL |
 | `EVENT_RETENTION_DAYS` | `90` | How long to keep WebSocket events in the database |
+| `TRUSTED_PROXIES` | loopback and private ranges | Comma-separated CIDRs allowed to set the client IP headers used by the rate limits |
+| `HIBP_CHECK_DISABLED` | `false` | Set to `true` to skip the breach check on new passwords (for example, without internet access) |
 
 ### System Email
 

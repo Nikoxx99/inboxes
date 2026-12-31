@@ -23,7 +23,7 @@ A self-hostable email client powered by [Resend](https://resend.com). Connect yo
 ## Security
 
 - **Encryption at rest** - Resend API keys encrypted with AES-256-GCM
-- **JWT authentication** - tokens in httpOnly cookies, token blacklist for revocation
+- **Sessions** - one per browser in an httpOnly cookie, renewed with use, listed and revocable from settings
 - **Rate limiting** - per-IP and per-identity rate limits on all public endpoints
 - **Request validation** - body size limits, content-type validation, input sanitization
 - **Security headers** - X-Content-Type-Options, X-Frame-Options, Referrer-Policy, CSP
@@ -32,7 +32,7 @@ A self-hostable email client powered by [Resend](https://resend.com). Connect yo
 ## Install (macOS)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/headswim/inboxes/main/scripts/setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Nikoxx99/inboxes/master/scripts/setup.sh | bash
 ```
 
 This installs everything you need (Homebrew, Go, Node, PostgreSQL, Redis), creates the database, and generates your config. You'll be prompted to choose between a quick install (default credentials) or a custom install (recommended - set your own database credentials and webhook URL). Then:
@@ -58,7 +58,7 @@ Open **http://localhost:3000** to get started. You'll sign up, enter your Resend
 For production on a VPS with a domain name:
 
 ```bash
-git clone https://github.com/headswim/inboxes.git
+git clone https://github.com/Nikoxx99/inboxes.git
 cd inboxes
 
 cp .env.example .env
@@ -95,7 +95,7 @@ See [Deployment Guide](docs/deployment.md) for Coolify setup, reverse proxy opti
 ## Architecture
 
 - **Backend:** Go + Chi router + pgx + Redis
-- **Frontend:** Next.js 15, React 19, Tailwind CSS, shadcn/ui
+- **Frontend:** Next.js 15, React 19, Tailwind CSS
 - **Database:** PostgreSQL 16 (auto-managed migrations via goose)
 - **Cache/PubSub:** Redis 7
 - **Background Workers:** 9 workers - email sync, send queue, trash collector, domain heartbeat, event pruner, grace period, stripe event pruner, status recovery, inbox poller

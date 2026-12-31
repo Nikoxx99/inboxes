@@ -211,7 +211,7 @@ Webhooks use their own signature verification (Svix for Resend, Stripe SDK for S
 |--------|------|-------------|
 | `GET` | `/api/ws` | WebSocket connection |
 
-Authenticates via JWT cookie passed as a query parameter or cookie during the upgrade handshake.
+Authenticates with the session cookie during the upgrade handshake; a revoked session gets `401`. `?workspace_id=` follows another workspace of the same account.
 
 ---
 
@@ -952,3 +952,7 @@ Returns up to 10 suggestions based on previous email participants in the org.
 **GET /api/attachments/{id}**: Returns the binary file content with appropriate `Content-Type`, `Content-Disposition`, and `X-Content-Type-Options: nosniff` headers. Unsafe content types are served as `application/octet-stream`.
 
 Attachments are stored as BYTEA in PostgreSQL.
+
+### Agent access
+
+The MCP endpoint, its OAuth routes, and `/api/agent-keys` are documented in [MCP Server](mcp.md#endpoints-added).

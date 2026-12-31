@@ -4,22 +4,22 @@ set -euo pipefail
 # ─── Inboxes — First-time setup ──────────────────────────────────────────────
 # Safe to re-run. Checks what you already have and only installs what's missing.
 #
-# Minimum requirements: PostgreSQL 13+, Go 1.23+, Node 18+, Redis 6+
+# Minimum requirements: PostgreSQL 13+, Go 1.26+, Node 20+, Redis 6+
 #
 # Two ways to use:
 #   1. curl one-liner (clones the repo for you):
-#      curl -fsSL https://raw.githubusercontent.com/headswim/inboxes/main/scripts/setup.sh | bash
+#      curl -fsSL https://raw.githubusercontent.com/Nikoxx99/inboxes/master/scripts/setup.sh | bash
 #
 #   2. From inside the repo:
 #      ./scripts/setup.sh
 
-REPO_URL="https://github.com/headswim/inboxes.git"
+REPO_URL="https://github.com/Nikoxx99/inboxes.git"
 INSTALL_DIR="$HOME/inboxes"
 
 # Minimum versions
 MIN_PG=13
-MIN_GO="1.23"
-MIN_NODE=18
+MIN_GO="1.26"
+MIN_NODE=20
 MIN_REDIS=6
 
 RED='\033[0;31m'

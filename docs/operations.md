@@ -158,12 +158,12 @@ Returns:
 The backend Dockerfile includes a health check:
 
 ```dockerfile
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -sf http://localhost:8080/api/health || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --start-interval=1s --retries=3 CMD curl -sf http://localhost:8080/api/health || exit 1
 ```
 
 ## Schema Management
 
-Migrations are managed by [goose](https://github.com/pressly/goose) and run automatically on server startup. There is 1 consolidated migration file in `backend/internal/db/migrations/`.
+Migrations are managed by [goose](https://github.com/pressly/goose) and run automatically on server startup. The files live in `backend/internal/db/migrations/`.
 
 ### Migration Rollback
 
