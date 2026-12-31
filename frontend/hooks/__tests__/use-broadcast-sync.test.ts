@@ -79,3 +79,17 @@ describe("postInvalidation", () => {
     expect(() => postInvalidation([["threads"]])).not.toThrow();
   });
 });
+
+it("closes the temporary channel when posting fails", () => {
+  const close = vi.fn();
+  vi.stubGlobal("BroadcastChannel", class {
+    close = close;
+    postMessage() { throw new Error("unavailable"); }
+  });
+  try {
+    postInvalidation([["threads"]]);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
