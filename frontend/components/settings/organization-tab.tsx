@@ -251,8 +251,9 @@ export function OrganizationTab({ user, commercial, onError, onSuccess }: Organi
           <form onSubmit={handleSaveOrgSettings}>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Organization Name</label>
+                <label htmlFor="org-name" className="text-sm font-medium">Organization Name</label>
                 <Input
+                  id="org-name"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="My Organization"
@@ -261,7 +262,7 @@ export function OrganizationTab({ user, commercial, onError, onSuccess }: Organi
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <label className="text-sm font-medium">Resend API Key</label>
+                  <label htmlFor="org-resend-key" className="text-sm font-medium">Resend API Key</label>
                   {apiKeyStatus === "invalid" && (
                     <Badge variant="destructive">Key invalid</Badge>
                   )}
@@ -270,6 +271,7 @@ export function OrganizationTab({ user, commercial, onError, onSuccess }: Organi
                   )}
                 </div>
                 <Input
+                  id="org-resend-key"
                   type="password"
                   value={orgResendKey}
                   onChange={(e) => setOrgResendKey(e.target.value)}
@@ -286,9 +288,10 @@ export function OrganizationTab({ user, commercial, onError, onSuccess }: Organi
                 )}
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Resend API Rate Limit</label>
+                <label htmlFor="org-resend-rps" className="text-sm font-medium">Resend API Rate Limit</label>
                 <div className="flex items-center gap-2">
                   <Input
+                    id="org-resend-rps"
                     type="number"
                     min={1}
                     max={100}
@@ -440,8 +443,9 @@ export function OrganizationTab({ user, commercial, onError, onSuccess }: Organi
                   </ul>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">Type DELETE to confirm</label>
+                  <label htmlFor="org-delete-confirm" className="text-sm font-medium">Type DELETE to confirm</label>
                   <Input
+                    id="org-delete-confirm"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder="DELETE"

@@ -137,8 +137,9 @@ export function TeamTab({ user, onError, onSuccess, onConfirm }: TeamTabProps) {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Email *</label>
+                <label htmlFor="invite-email" className="text-sm font-medium">Email *</label>
                 <Input
+                  id="invite-email"
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -148,8 +149,9 @@ export function TeamTab({ user, onError, onSuccess, onConfirm }: TeamTabProps) {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Name</label>
+                <label htmlFor="invite-name" className="text-sm font-medium">Name</label>
                 <Input
+                  id="invite-name"
                   value={inviteName}
                   onChange={(e) => setInviteName(e.target.value)}
                   placeholder="Optional"
@@ -158,8 +160,9 @@ export function TeamTab({ user, onError, onSuccess, onConfirm }: TeamTabProps) {
               </div>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Role</label>
+              <label htmlFor="invite-role" className="text-sm font-medium">Role</label>
               <select
+                id="invite-role"
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value)}
                 className="h-10 w-full px-3 text-sm"

@@ -102,8 +102,9 @@ export function SystemTab({ onError, onSuccess }: SystemTabProps) {
           <form onSubmit={handleSaveSystemEmail}>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium">From address</label>
+                <label htmlFor="system-from-address" className="text-sm font-medium">From address</label>
                 <Input
+                  id="system-from-address"
                   value={systemFromAddress}
                   onChange={(e) => setSystemFromAddress(e.target.value)}
                   placeholder="noreply@yourdomain.com"
@@ -114,8 +115,9 @@ export function SystemTab({ onError, onSuccess }: SystemTabProps) {
                 </p>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">From name</label>
+                <label htmlFor="system-from-name" className="text-sm font-medium">From name</label>
                 <Input
+                  id="system-from-name"
                   value={systemFromName}
                   onChange={(e) => setSystemFromName(e.target.value)}
                   placeholder="Inboxes"

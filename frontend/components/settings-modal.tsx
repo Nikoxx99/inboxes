@@ -55,6 +55,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
 
   useEffect(() => {
     if (!open) return;
+    let active = true;
     if (defaultTab) setActiveTab(defaultTab);
     setLoading(true);
     setError("");
@@ -66,16 +67,20 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
           api.get<Domain[]>("/api/domains/all"),
           api.get<DiscoveredDomain[]>("/api/domains/discovered").catch(() => []),
         ]);
+        if (!active) return;
         setUser(userData);
         setAllDomains(domainData);
         setDiscoveredDomains(discoveredData);
       } catch {
         // handled
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     load();
+    return () => {
+      active = false;
+    };
   }, [open, defaultTab]);
 
   const isAdmin = user?.role === "admin";
@@ -124,14 +129,14 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                 aria-orientation="vertical"
                 className="flex overflow-x-auto md:block md:space-y-0.5"
                 onKeyDown={(e) => {
-                  const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+                  const keys = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"];
                   if (!keys.includes(e.key)) return;
                   e.preventDefault();
                   const tabKeys = visibleTabs.map((t) => t.key);
                   const currentIndex = tabKeys.indexOf(activeTab);
                   let nextIndex = currentIndex;
-                  if (e.key === "ArrowDown") nextIndex = (currentIndex + 1) % tabKeys.length;
-                  else if (e.key === "ArrowUp") nextIndex = (currentIndex - 1 + tabKeys.length) % tabKeys.length;
+                  if (e.key === "ArrowDown" || e.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabKeys.length;
+                  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabKeys.length) % tabKeys.length;
                   else if (e.key === "Home") nextIndex = 0;
                   else if (e.key === "End") nextIndex = tabKeys.length - 1;
                   const nextTab = tabKeys[nextIndex];

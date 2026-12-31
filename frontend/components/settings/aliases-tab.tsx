@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +38,8 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
   const [addUserAlias, setAddUserAlias] = useState("");
   const [editingAliasId, setEditingAliasId] = useState<string | null>(null);
   const [editingAliasName, setEditingAliasName] = useState("");
+  const editCancelledRef = useRef(false);
+  const editSubmittedRef = useRef(false);
   const [discoveredAddresses, setDiscoveredAddresses] = useState<DiscoveredAddress[]>([]);
 
   const [myAliases, setMyAliases] = useState<MyAlias[]>([]);
@@ -126,6 +128,8 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
   }
 
   async function handleUpdateAliasName(aliasId: string, newName: string) {
+    if (editCancelledRef.current || editSubmittedRef.current) return;
+    editSubmittedRef.current = true;
     onError("");
     try {
       await api.patch(`/api/aliases/${aliasId}`, { name: newName });
@@ -134,6 +138,7 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
       );
       setEditingAliasId(null);
     } catch (err) {
+      editSubmittedRef.current = false;
       onError(err instanceof ApiError ? err.message : "Failed to update alias name");
     }
   }
@@ -370,18 +375,27 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
                                         value={editingAliasName}
                                         onChange={(ev) => setEditingAliasName(ev.target.value)}
                                         placeholder="Display name"
+                                        aria-label="Alias display name"
                                         autoFocus
                                         maxLength={255}
                                         onBlur={() => handleUpdateAliasName(alias.id, editingAliasName)}
                                         onKeyDown={(ev) => {
-                                          if (ev.key === "Escape") setEditingAliasId(null);
+                                          if (ev.key === "Escape") {
+                                            ev.preventDefault();
+                                            ev.stopPropagation();
+                                            editCancelledRef.current = true;
+                                            setEditingAliasId(null);
+                                          }
                                         }}
                                       />
                                     </form>
                                   ) : (
                                     <button
+                                      type="button"
                                       className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                                       onClick={() => {
+                                        editCancelledRef.current = false;
+                                        editSubmittedRef.current = false;
                                         setEditingAliasId(alias.id);
                                         setEditingAliasName(alias.name || "");
                                       }}
@@ -397,7 +411,11 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <button
-                                    onClick={() => setExpandedAlias(expandedAlias === alias.id ? null : alias.id)}
+                                    type="button"
+                                    onClick={() => {
+                                      setAddUserAlias("");
+                                      setExpandedAlias(expandedAlias === alias.id ? null : alias.id);
+                                    }}
                                     className="text-xs text-muted-foreground hover:text-foreground"
                                   >
                                     {(alias.users?.length || 0)} user{(alias.users?.length || 0) !== 1 ? "s" : ""}
@@ -406,6 +424,7 @@ export function AliasesTab({ user, allDomains, onError, onSuccess, onConfirm }: 
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 text-destructive hover:text-destructive"
+                                    aria-label={`Delete ${alias.address}`}
                                     onClick={() => handleDeleteAlias(alias.id)}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />

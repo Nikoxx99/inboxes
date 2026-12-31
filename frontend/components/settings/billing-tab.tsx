@@ -26,6 +26,7 @@ export function BillingTab({ user, onError }: BillingTabProps) {
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingError, setBillingError] = useState("");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
   const checkoutRef = useRef(false);
 
   const loadBilling = useCallback(async () => {
@@ -65,14 +66,19 @@ export function BillingTab({ user, onError }: BillingTabProps) {
   }
 
   async function handleManageBilling() {
+    if (portalLoading) return;
+    setPortalLoading(true);
     onError("");
     try {
       const data = await api.post<{ url: string }>("/api/billing/portal");
       const parsed = new URL(data.url);
-      if (!parsed.hostname.endsWith("stripe.com")) throw new Error("Invalid billing portal URL");
+      if (parsed.protocol !== "https:" || !parsed.hostname.endsWith("stripe.com")) {
+        throw new Error("Invalid billing portal URL");
+      }
       window.location.href = data.url;
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Failed to open billing portal");
+      setPortalLoading(false);
     }
   }
 
@@ -154,8 +160,9 @@ export function BillingTab({ user, onError }: BillingTabProps) {
         </CardContent>
         <CardFooter className="flex-col items-start gap-2">
           {billingInfo?.plan === "pro" || billingInfo?.plan === "past_due" || (billingInfo?.plan === "cancelled" && billingInfo?.subscription) ? (
-            <Button onClick={handleManageBilling}>
-              Manage subscription
+            <Button onClick={handleManageBilling} disabled={portalLoading}>
+              {portalLoading && <Spinner className="mr-2 h-3 w-3" />}
+              {portalLoading ? "Redirecting..." : "Manage subscription"}
             </Button>
           ) : (
             <>

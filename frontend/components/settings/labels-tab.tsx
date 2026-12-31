@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
+import { useDomains } from "@/contexts/domain-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,6 +19,8 @@ import { ChevronDown, ChevronUp, Pencil, Tag, Trash2 } from "lucide-react";
 import type { SettingsFeedbackProps } from "./types";
 
 export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackProps) {
+  const queryClient = useQueryClient();
+  const { orgId } = useDomains();
   const [customLabels, setCustomLabels] = useState<{ id: string; name: string }[]>([]);
   const [labelsLoading, setLabelsLoading] = useState(true);
   const [labelsError, setLabelsError] = useState("");
@@ -23,6 +28,14 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
   const [creatingLabel, setCreatingLabel] = useState(false);
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
   const [editingLabelName, setEditingLabelName] = useState("");
+  const editCancelledRef = useRef(false);
+  const editSubmittedRef = useRef(false);
+
+  const syncSidebarLabels = useCallback(() => {
+    if (orgId) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.labels.list(orgId) });
+    }
+  }, [queryClient, orgId]);
 
   const loadLabels = useCallback(async () => {
     setLabelsLoading(true);
@@ -51,6 +64,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
       await api.post("/api/labels", { name: newLabelName.trim() });
       setNewLabelName("");
       onSuccess("Label created");
+      syncSidebarLabels();
       loadLabels();
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Failed to create label");
@@ -73,6 +87,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
       await api.patch("/api/labels/reorder", {
         order: updated.map((l, i) => ({ id: l.id, order: i })),
       });
+      syncSidebarLabels();
     } catch (err) {
       setLabelsError(err instanceof ApiError ? err.message : "Failed to reorder labels");
       setCustomLabels(customLabels);
@@ -80,12 +95,21 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
   }
 
   async function handleRenameLabel(labelId: string, newName: string) {
+    if (editCancelledRef.current || editSubmittedRef.current) return;
+    editSubmittedRef.current = true;
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      setEditingLabelId(null);
+      return;
+    }
     onError("");
     try {
-      await api.patch(`/api/labels/${labelId}`, { name: newName });
+      await api.patch(`/api/labels/${labelId}`, { name: trimmed });
       setEditingLabelId(null);
+      syncSidebarLabels();
       loadLabels();
     } catch (err) {
+      editSubmittedRef.current = false;
       onError(err instanceof ApiError ? err.message : "Failed to rename label");
     }
   }
@@ -100,6 +124,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
         onError("");
         try {
           await api.delete(`/api/labels/${labelId}`);
+          syncSidebarLabels();
           loadLabels();
         } catch (err) {
           onError(err instanceof ApiError ? err.message : "Failed to delete label");
@@ -122,6 +147,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                 value={newLabelName}
                 onChange={(e) => setNewLabelName(e.target.value)}
                 placeholder="Label name"
+                aria-label="New label name"
                 required
                 maxLength={100}
               />
@@ -167,10 +193,18 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                         className="h-7 text-sm flex-1"
                         value={editingLabelName}
                         onChange={(ev) => setEditingLabelName(ev.target.value)}
+                        aria-label="Rename label"
                         autoFocus
                         maxLength={100}
                         onBlur={() => handleRenameLabel(label.id, editingLabelName)}
-                        onKeyDown={(ev) => { if (ev.key === "Escape") setEditingLabelId(null); }}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Escape") {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            editCancelledRef.current = true;
+                            setEditingLabelId(null);
+                          }
+                        }}
                       />
                     </form>
                   ) : (
@@ -186,6 +220,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                       className="h-7 w-7"
                       disabled={labelIdx === 0}
                       title="Move up"
+                      aria-label={`Move ${label.name} up`}
                       onClick={() => handleReorderLabel(label.id, "up")}
                     >
                       <ChevronUp className="h-3.5 w-3.5" />
@@ -196,6 +231,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                       className="h-7 w-7"
                       disabled={labelIdx === customLabels.length - 1}
                       title="Move down"
+                      aria-label={`Move ${label.name} down`}
                       onClick={() => handleReorderLabel(label.id, "down")}
                     >
                       <ChevronDown className="h-3.5 w-3.5" />
@@ -205,7 +241,13 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                       size="icon"
                       className="h-7 w-7"
                       title="Rename label"
-                      onClick={() => { setEditingLabelId(label.id); setEditingLabelName(label.name); }}
+                      aria-label={`Rename ${label.name}`}
+                      onClick={() => {
+                        editCancelledRef.current = false;
+                        editSubmittedRef.current = false;
+                        setEditingLabelId(label.id);
+                        setEditingLabelName(label.name);
+                      }}
                     >
                       <Pencil className="h-3 w-3" />
                     </Button>
@@ -214,6 +256,7 @@ export function LabelsTab({ onError, onSuccess, onConfirm }: SettingsFeedbackPro
                       size="icon"
                       className="h-7 w-7 text-destructive hover:text-destructive"
                       title="Delete label"
+                      aria-label={`Delete ${label.name}`}
                       onClick={() => handleDeleteLabel(label.id)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

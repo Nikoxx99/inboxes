@@ -41,6 +41,22 @@ interface AutoReply {
   enabled: boolean;
 }
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function toDateTimeLocal(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   const [aliases, setAliases] = useState<RuleAlias[]>([]);
   const [rules, setRules] = useState<ForwardingRule[]>([]);
@@ -58,6 +74,8 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   const [arStarts, setArStarts] = useState("");
   const [arEnds, setArEnds] = useState("");
   const [savingReply, setSavingReply] = useState(false);
+  const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
+  const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -108,11 +126,14 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   }
 
   async function handleDeleteRule(ruleId: string) {
+    setDeletingRuleId(ruleId);
     try {
       await api.delete(`/api/forwarding-rules/${ruleId}`);
       setRules((prev) => prev.filter((r) => r.id !== ruleId));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to delete rule");
+    } finally {
+      setDeletingRuleId(null);
     }
   }
 
@@ -122,10 +143,11 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
     setSavingReply(true);
     setError("");
     try {
+      const escapedBody = escapeHtml(arBody.trim());
       await api.post("/api/auto-replies", {
         alias_id: arAliasId,
         subject: arSubject,
-        body_html: `<p>${arBody.trim().split("\n\n").join("</p><p>")}</p>`.replace(/\n/g, "<br>"),
+        body_html: `<p>${escapedBody.split("\n\n").join("</p><p>")}</p>`.replace(/\n/g, "<br>"),
         body_plain: arBody.trim(),
         starts_at: arStarts ? new Date(arStarts).toISOString() : null,
         ends_at: arEnds ? new Date(arEnds).toISOString() : null,
@@ -145,11 +167,14 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   }
 
   async function handleDeleteReply(replyId: string) {
+    setDeletingReplyId(replyId);
     try {
       await api.delete(`/api/auto-replies/${replyId}`);
       setReplies((prev) => prev.filter((r) => r.id !== replyId));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to delete auto-reply");
+    } finally {
+      setDeletingReplyId(null);
     }
   }
 
@@ -227,8 +252,10 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7 text-destructive hover:text-destructive"
+                        disabled={deletingRuleId === rule.id}
                         onClick={() => handleDeleteRule(rule.id)}
                         title="Delete rule"
+                        aria-label="Delete rule"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
@@ -259,8 +286,8 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                 const existing = replies.find((r) => r.alias_id === e.target.value);
                 setArSubject(existing?.subject || "");
                 setArBody(existing?.body_plain || "");
-                setArStarts(existing?.starts_at ? existing.starts_at.slice(0, 16) : "");
-                setArEnds(existing?.ends_at ? existing.ends_at.slice(0, 16) : "");
+                setArStarts(existing?.starts_at ? toDateTimeLocal(existing.starts_at) : "");
+                setArEnds(existing?.ends_at ? toDateTimeLocal(existing.ends_at) : "");
               }}
               aria-label="Alias for auto-reply"
               required
@@ -327,8 +354,10 @@ export function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7 text-destructive hover:text-destructive shrink-0"
+                    disabled={deletingReplyId === r.id}
                     onClick={() => handleDeleteReply(r.id)}
                     title="Delete auto-reply"
+                    aria-label="Delete auto-reply"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>

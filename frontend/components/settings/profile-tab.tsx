@@ -34,12 +34,14 @@ function NotificationsCard() {
   async function handleToggle(checked: boolean) {
     if (checked) {
       if (!notifSupported) return;
-      const result = await Notification.requestPermission();
-      setPermission(result);
-      const granted = result === "granted";
-      await api.patch("/api/users/me/preferences", { desktop_notifications: granted }).catch(() => {
+      try {
+        const result = await Notification.requestPermission();
+        setPermission(result);
+        const granted = result === "granted";
+        await api.patch("/api/users/me/preferences", { desktop_notifications: granted });
+      } catch {
         toast.error("Failed to save");
-      });
+      }
     } else {
       await api.patch("/api/users/me/preferences", { desktop_notifications: false }).catch(() => {
         toast.error("Failed to save");
@@ -211,6 +213,7 @@ export function ProfileTab({ user, onError, onSuccess }: ProfileTabProps) {
     setSaving(true);
     try {
       await api.patch("/api/users/me", { name });
+      queryClient.invalidateQueries({ queryKey: queryKeys.users.me() });
       onSuccess("Profile updated");
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Failed to update");
@@ -279,12 +282,13 @@ export function ProfileTab({ user, onError, onSuccess }: ProfileTabProps) {
         <form onSubmit={handleUpdateProfile}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Email</label>
-              <Input value={user?.email || ""} disabled />
+              <label htmlFor="settings-email" className="text-sm font-medium">Email</label>
+              <Input id="settings-email" value={user?.email || ""} disabled />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">Name</label>
+              <label htmlFor="settings-name" className="text-sm font-medium">Name</label>
               <Input
+                id="settings-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -333,8 +337,9 @@ export function ProfileTab({ user, onError, onSuccess }: ProfileTabProps) {
         <form onSubmit={handleUpdatePassword}>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Current password</label>
+              <label htmlFor="settings-current-password" className="text-sm font-medium">Current password</label>
               <Input
+                id="settings-current-password"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -342,8 +347,9 @@ export function ProfileTab({ user, onError, onSuccess }: ProfileTabProps) {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium">New password</label>
+              <label htmlFor="settings-new-password" className="text-sm font-medium">New password</label>
               <Input
+                id="settings-new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}

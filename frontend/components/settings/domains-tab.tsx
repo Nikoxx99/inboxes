@@ -102,6 +102,7 @@ export function DomainsTab({
   const [verifyingDomain, setVerifyingDomain] = useState<string | null>(null);
   const [reregisteringWebhook, setReregisteringWebhook] = useState(false);
   const [deletingDomain, setDeletingDomain] = useState<string | null>(null);
+  const [dismissingDomain, setDismissingDomain] = useState<string | null>(null);
 
   useEffect(() => {
     setVisibleIds(new Set(allDomains.filter((d) => !d.hidden).map((d) => d.id)));
@@ -174,8 +175,12 @@ export function DomainsTab({
     try {
       const result = await api.post<Domain>("/api/domains", { domain: name });
       setAllDomains((prev) => [...prev, result]);
+      if (!result.hidden) {
+        setVisibleIds((prev) => new Set(prev).add(result.id));
+      }
       setNewDomainName("");
       setDiscoveredDomains((prev) => prev.filter((d) => d.domain !== name));
+      await refreshDomains();
       onSuccess("Domain added. Configure DNS records below, then verify.");
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Failed to add domain");
@@ -204,6 +209,7 @@ export function DomainsTab({
         )
       );
       if (result.status === "verified" || result.status === "active") {
+        await refreshDomains();
         onSuccess("Domain verified!");
       } else {
         onSuccess(`Domain status: ${result.status}. DNS records may still be propagating.`);
@@ -229,6 +235,7 @@ export function DomainsTab({
       await api.patch("/api/domains/reorder", {
         order: updated.map((d, i) => ({ id: d.id, order: i })),
       });
+      await refreshDomains();
     } catch (err) {
       onError(err instanceof ApiError ? err.message : "Failed to reorder");
       setAllDomains(allDomains);
@@ -246,7 +253,8 @@ export function DomainsTab({
         onSuccess("");
         setReregisteringWebhook(true);
         try {
-          await api.post(`/api/domains/${allDomains[0]?.id}/webhook`);
+          if (!allDomains[0]?.id) return;
+          await api.post(`/api/domains/${allDomains[0].id}/webhook`);
           onSuccess("Webhook re-registered successfully");
         } catch (err) {
           onError(err instanceof ApiError ? err.message : "Failed to re-register webhook");
@@ -301,6 +309,7 @@ export function DomainsTab({
                   value={newDomainName}
                   onChange={(e) => setNewDomainName(e.target.value)}
                   placeholder="example.com"
+                  aria-label="Domain name"
                   required
                   maxLength={253}
                 />
@@ -340,9 +349,17 @@ export function DomainsTab({
                     size="sm"
                     variant="ghost"
                     className="h-7 text-xs text-muted-foreground"
+                    disabled={dismissingDomain === dd.id}
                     onClick={async () => {
-                      await api.post(`/api/domains/discovered/${dd.id}/dismiss`);
-                      setDiscoveredDomains((prev) => prev.filter((d) => d.id !== dd.id));
+                      setDismissingDomain(dd.id);
+                      try {
+                        await api.post(`/api/domains/discovered/${dd.id}/dismiss`);
+                        setDiscoveredDomains((prev) => prev.filter((d) => d.id !== dd.id));
+                      } catch (err) {
+                        onError(err instanceof ApiError ? err.message : "Failed to dismiss domain");
+                      } finally {
+                        setDismissingDomain(null);
+                      }
                     }}
                   >
                     Dismiss
@@ -462,7 +479,14 @@ export function DomainsTab({
                       </Button>
                     )}
                     {isAdmin && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDeleteDomain(d.id)} disabled={deletingDomain === d.id}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-destructive hover:text-destructive"
+                        aria-label={`Remove ${d.domain}`}
+                        onClick={() => handleDeleteDomain(d.id)}
+                        disabled={deletingDomain === d.id}
+                      >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     )}
@@ -516,7 +540,7 @@ export function DomainsTab({
             <Button
               variant="outline"
               onClick={handleReregisterWebhook}
-              disabled={reregisteringWebhook}
+              disabled={reregisteringWebhook || allDomains.length === 0}
             >
               {reregisteringWebhook ? <Spinner className="mr-2" /> : null}
               Re-register Webhook
