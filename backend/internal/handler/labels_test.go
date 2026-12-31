@@ -15,7 +15,7 @@ func TestLabelList_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &LabelHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListOrgLabelsFn: func(ctx context.Context, orgID string) ([]map[string]any, error) {
 				return []map[string]any{
 					{"id": "l1", "name": "custom1"},
@@ -48,7 +48,7 @@ func TestLabelCreate_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &LabelHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CreateOrgLabelFn: func(ctx context.Context, orgID, name string) (string, error) {
 				return "l-new", nil
 			},
@@ -82,7 +82,7 @@ func TestLabelCreate_SystemName(t *testing.T) {
 	t.Parallel()
 
 	h := &LabelHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 
 	for _, name := range []string{"inbox", "sent", "trash", "spam", "starred", "archive", "drafts"} {
@@ -106,7 +106,7 @@ func TestLabelRename_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &LabelHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			RenameOrgLabelFn: func(ctx context.Context, labelID, orgID, newName string) (string, error) {
 				return "renamed", nil
 			},
@@ -140,7 +140,7 @@ func TestLabelRename_Success(t *testing.T) {
 func TestLabelCreate_TooLong(t *testing.T) {
 	t.Parallel()
 	h := &LabelHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	longName := strings.Repeat("a", 101)
 	body := `{"name":"` + longName + `"}`
@@ -156,9 +156,9 @@ func TestLabelCreate_TooLong(t *testing.T) {
 func TestLabelDelete_Success(t *testing.T) {
 	t.Parallel()
 	h := &LabelHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					DeleteOrgLabelFn: func(ctx context.Context, labelID, orgID string) (string, error) {
 						return "deleted-label", nil
 					},

@@ -1,26 +1,27 @@
-package store
+package handler
 
 import (
 	"context"
 	"encoding/json"
 	"time"
 
+	"github.com/inboxes/backend/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Compile-time assertion: MockStore must implement Store.
-var _ Store = (*MockStore)(nil)
+// Compile-time assertion: MockStore must implement store.Store.
+var _ store.Store = (*MockStore)(nil)
 
-// MockStore implements Store for testing. Set function fields per test.
+// MockStore implements store.Store for testing. Set function fields per test.
 // Each method delegates to its Fn field if non-nil, otherwise returns safe zero values.
 type MockStore struct {
 	// ---- Pool / Q / Tx ----
 	PoolFn       func() *pgxpool.Pool
-	QFn          func() Querier
-	WithTxFn     func(ctx context.Context, fn func(Store) error) error
-	WithTxOptsFn func(ctx context.Context, opts pgx.TxOptions, fn func(Store) error) error
+	QFn          func() store.Querier
+	WithTxFn     func(ctx context.Context, fn func(store.Store) error) error
+	WithTxOptsFn func(ctx context.Context, opts pgx.TxOptions, fn func(store.Store) error) error
 
 	// ---- Auth ----
 	CountUsersFn               func(ctx context.Context) (int, error)
@@ -28,7 +29,7 @@ type MockStore struct {
 	CreateOrgForAccountFn      func(ctx context.Context, orgName, email string) (string, string, error)
 	CreateWorkspaceForUserFn   func(ctx context.Context, userID, orgName string) (string, string, error)
 	SetVerificationCodeFn      func(ctx context.Context, userID, code string, expires time.Time) error
-	GetLoginMembershipsFn      func(ctx context.Context, email string) ([]LoginMembership, error)
+	GetLoginMembershipsFn      func(ctx context.Context, email string) ([]store.LoginMembership, error)
 	GetUserByEmailFn           func(ctx context.Context, email string) (id, orgID, name, role, status, passwordHash string, emailVerified bool, err error)
 	UpdateSignatureFn          func(ctx context.Context, userID, signatureHTML string) error
 	GetUndoSendSecondsFn       func(ctx context.Context, userID string) (int, error)
@@ -43,7 +44,7 @@ type MockStore struct {
 	ValidateInviteTokenFn      func(ctx context.Context, token string) (string, string, string, bool, error)
 	ListAccountUserIDsFn       func(ctx context.Context, userID string) ([]string, error)
 	ListAccountMembershipsFn   func(ctx context.Context, userID string) ([]map[string]any, error)
-	GetAccountMembershipFn     func(ctx context.Context, userID, orgID string) (LoginMembership, error)
+	GetAccountMembershipFn     func(ctx context.Context, userID, orgID string) (store.LoginMembership, error)
 
 	// ---- Threads ----
 	GetUserAliasAddressesFn    func(ctx context.Context, userID string) ([]string, error)
@@ -93,10 +94,10 @@ type MockStore struct {
 	InsertDomainFn           func(ctx context.Context, orgID, domain, resendDomainID, status string, dnsRecords json.RawMessage) (string, error)
 	GetResendDomainIDFn      func(ctx context.Context, domainID, orgID string) (string, error)
 	UpdateDomainStatusFn     func(ctx context.Context, domainID, status string, dnsRecords json.RawMessage) error
-	ReorderDomainsFn         func(ctx context.Context, orgID string, order []DomainOrder) error
+	ReorderDomainsFn         func(ctx context.Context, orgID string, order []store.DomainOrder) error
 	GetUnreadCountsFn        func(ctx context.Context, orgID string, role string, aliasAddrs []string) (map[string]int, error)
 	UpdateDomainVisibilityFn func(ctx context.Context, orgID string, visibleIDs []string) error
-	SyncDomainsFn            func(ctx context.Context, orgID string, resendDomains []ResendDomainInfo) error
+	SyncDomainsFn            func(ctx context.Context, orgID string, resendDomains []store.ResendDomainInfo) error
 	SoftDeleteDomainFn       func(ctx context.Context, domainID, orgID string) (int64, error)
 	CascadeDeleteDomainFn    func(ctx context.Context, domainID string) error
 	UpdateWebhookConfigFn    func(ctx context.Context, orgID, webhookID string, encSecret, encIV, encTag string) error
@@ -139,7 +140,7 @@ type MockStore struct {
 	// ---- Labels ----
 	ListOrgLabelsFn    func(ctx context.Context, orgID string) ([]map[string]any, error)
 	CreateOrgLabelFn   func(ctx context.Context, orgID, name string) (string, error)
-	ReorderOrgLabelsFn func(ctx context.Context, orgID string, order []DomainOrder) error
+	ReorderOrgLabelsFn func(ctx context.Context, orgID string, order []store.DomainOrder) error
 	RenameOrgLabelFn   func(ctx context.Context, labelID, orgID, newName string) (string, error)
 	DeleteOrgLabelFn   func(ctx context.Context, labelID, orgID string) (string, error)
 
@@ -249,21 +250,21 @@ func (m *MockStore) Pool() *pgxpool.Pool {
 	return nil
 }
 
-func (m *MockStore) Q() Querier {
+func (m *MockStore) Q() store.Querier {
 	if m.QFn != nil {
 		return m.QFn()
 	}
 	return nil
 }
 
-func (m *MockStore) WithTx(ctx context.Context, fn func(Store) error) error {
+func (m *MockStore) WithTx(ctx context.Context, fn func(store.Store) error) error {
 	if m.WithTxFn != nil {
 		return m.WithTxFn(ctx, fn)
 	}
 	return fn(m)
 }
 
-func (m *MockStore) WithTxOpts(ctx context.Context, opts pgx.TxOptions, fn func(Store) error) error {
+func (m *MockStore) WithTxOpts(ctx context.Context, opts pgx.TxOptions, fn func(store.Store) error) error {
 	if m.WithTxOptsFn != nil {
 		return m.WithTxOptsFn(ctx, opts, fn)
 	}
@@ -330,7 +331,7 @@ func (m *MockStore) UpdateSignature(ctx context.Context, userID, signatureHTML s
 	return nil
 }
 
-func (m *MockStore) GetLoginMemberships(ctx context.Context, email string) ([]LoginMembership, error) {
+func (m *MockStore) GetLoginMemberships(ctx context.Context, email string) ([]store.LoginMembership, error) {
 	if m.GetLoginMembershipsFn != nil {
 		return m.GetLoginMembershipsFn(ctx, email)
 	}
@@ -339,7 +340,7 @@ func (m *MockStore) GetLoginMemberships(ctx context.Context, email string) ([]Lo
 		if err != nil {
 			return nil, err
 		}
-		membership := LoginMembership{UserID: id, OrgID: orgID, Name: name, Role: role,
+		membership := store.LoginMembership{UserID: id, OrgID: orgID, Name: name, Role: role,
 			Status: status, PasswordHash: passwordHash, EmailVerified: emailVerified}
 		if m.GetOnboardingCompletedFn != nil {
 			membership.OnboardingCompleted, err = m.GetOnboardingCompleted(ctx, orgID)
@@ -347,7 +348,7 @@ func (m *MockStore) GetLoginMemberships(ctx context.Context, email string) ([]Lo
 				return nil, err
 			}
 		}
-		return []LoginMembership{membership}, nil
+		return []store.LoginMembership{membership}, nil
 	}
 	return nil, nil
 }
@@ -429,11 +430,11 @@ func (m *MockStore) ListAccountMemberships(ctx context.Context, userID string) (
 	return nil, nil
 }
 
-func (m *MockStore) GetAccountMembership(ctx context.Context, userID, orgID string) (LoginMembership, error) {
+func (m *MockStore) GetAccountMembership(ctx context.Context, userID, orgID string) (store.LoginMembership, error) {
 	if m.GetAccountMembershipFn != nil {
 		return m.GetAccountMembershipFn(ctx, userID, orgID)
 	}
-	return LoginMembership{}, nil
+	return store.LoginMembership{}, nil
 }
 
 // ===========================================================================
@@ -742,7 +743,7 @@ func (m *MockStore) UpdateDomainStatus(ctx context.Context, domainID, status str
 	return nil
 }
 
-func (m *MockStore) ReorderDomains(ctx context.Context, orgID string, order []DomainOrder) error {
+func (m *MockStore) ReorderDomains(ctx context.Context, orgID string, order []store.DomainOrder) error {
 	if m.ReorderDomainsFn != nil {
 		return m.ReorderDomainsFn(ctx, orgID, order)
 	}
@@ -763,7 +764,7 @@ func (m *MockStore) UpdateDomainVisibility(ctx context.Context, orgID string, vi
 	return nil
 }
 
-func (m *MockStore) SyncDomains(ctx context.Context, orgID string, resendDomains []ResendDomainInfo) error {
+func (m *MockStore) SyncDomains(ctx context.Context, orgID string, resendDomains []store.ResendDomainInfo) error {
 	if m.SyncDomainsFn != nil {
 		return m.SyncDomainsFn(ctx, orgID, resendDomains)
 	}
@@ -1046,7 +1047,7 @@ func (m *MockStore) CreateOrgLabel(ctx context.Context, orgID, name string) (str
 	return "", nil
 }
 
-func (m *MockStore) ReorderOrgLabels(ctx context.Context, orgID string, order []DomainOrder) error {
+func (m *MockStore) ReorderOrgLabels(ctx context.Context, orgID string, order []store.DomainOrder) error {
 	if m.ReorderOrgLabelsFn != nil {
 		return m.ReorderOrgLabelsFn(ctx, orgID, order)
 	}
@@ -1579,8 +1580,8 @@ func (m *MockStore) CreateFetchJob(ctx context.Context, orgID, resendEmailID, jo
 	return "", nil
 }
 
-// MockQuerier implements Querier for testing. All methods return safe zero values.
-var _ Querier = (*MockQuerier)(nil)
+// MockQuerier implements store.Querier for testing. All methods return safe zero values.
+var _ store.Querier = (*MockQuerier)(nil)
 
 type MockQuerier struct {
 	ExecFn     func(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)

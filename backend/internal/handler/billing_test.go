@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/inboxes/backend/internal/store"
 	"github.com/stripe/stripe-go/v84"
 )
 
@@ -116,7 +115,7 @@ func TestStripeWebhook_InvalidSignature(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
 		StripeWebhookSecret: "whsec_test_secret",
-		Store:               &store.MockStore{},
+		Store:               &MockStore{},
 	}
 	body := `{"id":"evt_test","type":"checkout.session.completed","data":{"object":{}}}`
 	req := httptest.NewRequest("POST", "/billing/webhook", strings.NewReader(body))
@@ -135,7 +134,7 @@ func TestStripeWebhook_MissingSignature(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
 		StripeWebhookSecret: "whsec_test_secret",
-		Store:               &store.MockStore{},
+		Store:               &MockStore{},
 	}
 	body := `{"id":"evt_test","type":"checkout.session.completed","data":{"object":{}}}`
 	req := httptest.NewRequest("POST", "/billing/webhook", strings.NewReader(body))
@@ -151,7 +150,7 @@ func TestStripeWebhook_ValidSignature(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
 		StripeWebhookSecret: "whsec_test_secret",
-		Store: &store.MockStore{
+		Store: &MockStore{
 			InsertStripeEventFn: func(ctx context.Context, eventID string) (bool, error) {
 				return true, nil
 			},
@@ -179,7 +178,7 @@ func TestStripeWebhook_ValidSignature(t *testing.T) {
 func TestGetBilling_OrgNotFound(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return nil, fmt.Errorf("org not found")
 			},
@@ -207,12 +206,12 @@ func TestGetBilling_OrgNotFound(t *testing.T) {
 func TestGetBilling_ProPlan(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "pro",
-					"plan_expires_at":         (*time.Time)(nil),
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "pro",
+					"plan_expires_at":        (*time.Time)(nil),
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -240,12 +239,12 @@ func TestGetBilling_CancelledWithFutureExpiry(t *testing.T) {
 	t.Parallel()
 	futureExpiry := time.Now().Add(7 * 24 * time.Hour)
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "cancelled",
-					"plan_expires_at":         &futureExpiry,
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "cancelled",
+					"plan_expires_at":        &futureExpiry,
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -273,12 +272,12 @@ func TestGetBilling_CancelledWithPastExpiry(t *testing.T) {
 	t.Parallel()
 	pastExpiry := time.Now().Add(-24 * time.Hour)
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "cancelled",
-					"plan_expires_at":         &pastExpiry,
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "cancelled",
+					"plan_expires_at":        &pastExpiry,
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -306,12 +305,12 @@ func TestGetBilling_PastDueWithExpiry(t *testing.T) {
 	t.Parallel()
 	futureExpiry := time.Now().Add(14 * 24 * time.Hour)
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "past_due",
-					"plan_expires_at":         &futureExpiry,
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "past_due",
+					"plan_expires_at":        &futureExpiry,
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -338,12 +337,12 @@ func TestGetBilling_PastDueWithExpiry(t *testing.T) {
 func TestGetBilling_ProClearsExpiry(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "pro",
-					"plan_expires_at":         (*time.Time)(nil),
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "pro",
+					"plan_expires_at":        (*time.Time)(nil),
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -373,12 +372,12 @@ func TestGetBilling_ProClearsExpiry(t *testing.T) {
 func TestGetBilling_BillingEnabled(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "free",
-					"plan_expires_at":         (*time.Time)(nil),
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "free",
+					"plan_expires_at":        (*time.Time)(nil),
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -409,12 +408,12 @@ func TestGetBilling_BillingEnabled(t *testing.T) {
 func TestGetBilling_FreePlan(t *testing.T) {
 	t.Parallel()
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
-					"plan":                    "free",
-					"plan_expires_at":         (*time.Time)(nil),
-					"stripe_subscription_id":  (*string)(nil),
+					"plan":                   "free",
+					"plan_expires_at":        (*time.Time)(nil),
+					"stripe_subscription_id": (*string)(nil),
 				}, nil
 			},
 		},
@@ -445,7 +444,7 @@ func TestGetBilling_LapsedOrgIsReadOnly(t *testing.T) {
 	t.Parallel()
 	lapsed := time.Now().Add(-24 * time.Hour)
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
 					"plan":                   "free",
@@ -482,7 +481,7 @@ func TestGetBilling_PastDueExpiredMasksAsFree(t *testing.T) {
 	t.Parallel()
 	pastExpiry := time.Now().Add(-1 * time.Hour)
 	h := &BillingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetBillingInfoFn: func(ctx context.Context, orgID string) (map[string]any, error) {
 				return map[string]any{
 					"plan":                   "past_due",

@@ -924,17 +924,6 @@ func (h *ThreadHandler) fetchThreadSummary(ctx context.Context, threadID, orgID 
 	return t
 }
 
-func (h *ThreadHandler) updateThread(w http.ResponseWriter, r *http.Request, query string) {
-	claims := middleware.GetCurrentUser(r.Context())
-	threadID := chi.URLParam(r, "id")
-	tag, err := h.Store.Q().Exec(r.Context(), query, threadID, claims.OrgID)
-	if err != nil || tag.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"message": "updated"})
-}
-
 // LabelCounts returns sidebar counts for one domain: drafts, spam unread,
 // failed sends, and unread counts per custom label.
 func (h *ThreadHandler) LabelCounts(w http.ResponseWriter, r *http.Request) {

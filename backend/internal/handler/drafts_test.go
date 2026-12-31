@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/inboxes/backend/internal/store"
 )
 
 // ── Create ──
@@ -105,7 +103,7 @@ func TestDraftList_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &DraftHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListDraftsFn: func(ctx context.Context, userID, orgID, domainID string) ([]map[string]any, error) {
 				return []map[string]any{
 					{"id": "d1", "subject": "Draft 1"},
@@ -144,7 +142,7 @@ func TestDraftDelete_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &DraftHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			DeleteDraftFn: func(ctx context.Context, draftID, userID string) (int64, error) {
 				return 1, nil
 			},
@@ -170,7 +168,7 @@ func TestDraftGet_Success(t *testing.T) {
 
 	threadID := "thread1"
 	h := &DraftHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetDraftFn: func(ctx context.Context, draftID, userID, orgID string) (string, *string, string, string, string, string, string, json.RawMessage, json.RawMessage, json.RawMessage, json.RawMessage, string, string, error) {
 				return "dom1", &threadID, "compose", "Test Subject", "from@example.com",
 					"<p>Hello</p>", "Hello",

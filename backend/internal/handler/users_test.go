@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/inboxes/backend/internal/store"
 )
 
 // ── User List ──
@@ -19,7 +18,7 @@ import (
 func TestUserList_Success(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListUsersFn: func(ctx context.Context, orgID string) ([]map[string]any, error) {
 				return []map[string]any{
 					{"id": "u1", "email": "alice@test.com", "role": "admin"},
@@ -49,7 +48,7 @@ func TestUserList_Success(t *testing.T) {
 func TestUserInvite_Success(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			InsertInvitedUserFn: func(ctx context.Context, orgID, email, name, role, token string, expiresAt time.Time) (string, error) {
 				return "user2", nil
 			},
@@ -83,7 +82,7 @@ func TestUserInvite_Success(t *testing.T) {
 func TestUserInvite_InvalidEmail(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	body := `{"email":"not-an-email","name":"Bob","role":"member"}`
 	req := httptest.NewRequest("POST", "/users/invite", strings.NewReader(body))
@@ -101,7 +100,7 @@ func TestUserInvite_DuplicateUpgradesPlaceholder(t *testing.T) {
 	t.Parallel()
 	inviteCalls := 0
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			InsertInvitedUserFn: func(ctx context.Context, orgID, email, name, role, token string, expiresAt time.Time) (string, error) {
 				inviteCalls++
 				// ON CONFLICT DO UPDATE — returns existing user ID on duplicate
@@ -135,7 +134,7 @@ func TestUserReinvite_Success(t *testing.T) {
 	reinviteCalled := false
 	var capturedToken string
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ReinviteUserFn: func(ctx context.Context, userID, orgID, token string, expiresAt time.Time) (string, error) {
 				reinviteCalled = true
 				capturedToken = token
@@ -173,7 +172,7 @@ func TestUserReinvite_Success(t *testing.T) {
 func TestUserReinvite_NotFound(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ReinviteUserFn: func(ctx context.Context, userID, orgID, token string, expiresAt time.Time) (string, error) {
 				return "", fmt.Errorf("not found")
 			},
@@ -196,7 +195,7 @@ func TestUserReinvite_NotFound(t *testing.T) {
 func TestUserDisable_Success(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserRoleFn: func(ctx context.Context, userID, orgID string) (string, error) {
 				return "member", nil // target is a member, no admin-count check needed
 			},
@@ -233,7 +232,7 @@ func TestUserDisable_Success(t *testing.T) {
 func TestUserRoleChange_Success(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserOwnerAndRoleFn: func(ctx context.Context, userID, orgID string) (bool, string, error) {
 				return false, "member", nil // not owner, currently member
 			},
@@ -265,7 +264,7 @@ func TestUserRoleChange_Success(t *testing.T) {
 func TestUserRoleChange_LastAdmin(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserOwnerAndRoleFn: func(ctx context.Context, userID, orgID string) (bool, string, error) {
 				return false, "admin", nil // target is admin
 			},
@@ -293,7 +292,7 @@ func TestUserRoleChange_LastAdmin(t *testing.T) {
 func TestUserRoleChange_CannotChangeOwner(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserOwnerAndRoleFn: func(ctx context.Context, userID, orgID string) (bool, string, error) {
 				return true, "admin", nil // target IS the owner
 			},
@@ -320,7 +319,7 @@ func TestUserRoleChange_CannotChangeOwner(t *testing.T) {
 func TestUserEnable_Success(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			EnableUserFn: func(ctx context.Context, userID, orgID string) (int64, error) {
 				return 1, nil
 			},
@@ -348,7 +347,7 @@ func TestUserEnable_Success(t *testing.T) {
 func TestUserEnable_NotFound(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			EnableUserFn: func(ctx context.Context, userID, orgID string) (int64, error) {
 				return 0, nil
 			},
@@ -369,7 +368,7 @@ func TestUserEnable_NotFound(t *testing.T) {
 func TestUserRoleChange_SelfChange(t *testing.T) {
 	t.Parallel()
 	h := &UserHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	body := `{"role":"member"}`
 	req := httptest.NewRequest("PUT", "/users/user1/role", strings.NewReader(body))
@@ -393,7 +392,7 @@ func TestUpdateSignature_SanitizesHTML(t *testing.T) {
 	t.Parallel()
 	var saved string
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			UpdateSignatureFn: func(ctx context.Context, userID, signatureHTML string) error {
 				saved = signatureHTML
 				return nil
@@ -418,7 +417,7 @@ func TestUpdateSignature_SanitizesHTML(t *testing.T) {
 
 func TestUpdateSignature_TooLong(t *testing.T) {
 	t.Parallel()
-	h := &UserHandler{Store: &store.MockStore{}}
+	h := &UserHandler{Store: &MockStore{}}
 	long := strings.Repeat("a", 10001)
 	body := fmt.Sprintf(`{"signature_html": %q}`, long)
 	req := httptest.NewRequest("PATCH", "/users/me/signature", strings.NewReader(body))
@@ -434,7 +433,7 @@ func TestUpdateSignature_EmptyClears(t *testing.T) {
 	t.Parallel()
 	var saved = "sentinel"
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			UpdateSignatureFn: func(ctx context.Context, userID, signatureHTML string) error {
 				saved = signatureHTML
 				return nil

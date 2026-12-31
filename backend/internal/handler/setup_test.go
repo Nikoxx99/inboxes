@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/inboxes/backend/internal/store"
 )
 
 func TestSetupStatus_NeedsSetup(t *testing.T) {
@@ -69,7 +67,7 @@ func TestSetup_MissingFields(t *testing.T) {
 	t.Parallel()
 
 	h := &SetupHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SetupCountUsersFn: func(ctx context.Context) (int, error) {
 				return 0, nil
 			},
@@ -94,7 +92,7 @@ func TestSetup_WeakPassword(t *testing.T) {
 	t.Parallel()
 
 	h := &SetupHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SetupCountUsersFn: func(ctx context.Context) (int, error) {
 				return 0, nil
 			},
