@@ -93,6 +93,27 @@ describe("DomainProvider workspace switch", () => {
     expect(result.current.unreadCounts).toEqual({ b: 7 });
   });
 
+  it("keeps mail read in a workspace as read after leaving it", async () => {
+    const { result, qc } = setup();
+    await waitFor(() => expect(result.current.workspaces).toHaveLength(2));
+    await waitFor(() => expect(result.current.unreadCounts).toEqual({ a: 1 }));
+
+    // A list requested before the read answers after the switch.
+    let answerLate: (v: unknown) => void = () => {};
+    get.mockImplementationOnce(() => new Promise((resolve) => { answerLate = resolve; }));
+    void qc.refetchQueries({ queryKey: queryKeys.workspaces.list() });
+    const unreadOfOne = () => result.current.workspaces.find((w) => w.id === "org-1")!.inboxes[0].unread;
+
+    await act(async () => {
+      qc.setQueryData(queryKeys.domains.unreadCounts(), { a: 0 });
+      result.current.openInbox("org-2", "b");
+    });
+    expect(unreadOfOne()).toBe(0);
+    await act(async () => answerLate({ organizations: WORKSPACES }));
+    expect(unreadOfOne()).toBe(0);
+    expect(result.current.unreadCounts).toEqual({ b: 7 });
+  });
+
   it("opening an inbox of the current workspace only navigates", async () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.orgId).toBe("org-1"));
