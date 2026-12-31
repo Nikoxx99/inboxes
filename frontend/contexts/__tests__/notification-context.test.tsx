@@ -106,3 +106,15 @@ it("replaces a half-open socket on network recovery without losing its cursor", 
   expect(get.mock.calls[0][0]).toContain("since=20");
   expect(result.current.connected).toBe(true);
 });
+
+it("delivers live events that arrive out of order, once each", () => {
+  const { result } = renderHook(useNotifications, { wrapper: NotificationProvider });
+  const ids: number[] = [];
+  result.current.subscribe("*", ({ id }) => { if (id) ids.push(id); });
+  const [socket] = Socket.sockets;
+  act(() => {
+    socket.onopen?.();
+    [11, 10, 11].forEach(id => socket.emit(id));
+  });
+  expect(ids).toEqual([11, 10]);
+});

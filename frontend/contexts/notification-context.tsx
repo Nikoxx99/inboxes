@@ -19,11 +19,13 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 const PAGE_SIZE = 200;
+const SEEN_LIMIT = 1000;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const handlers = useRef(new Map<string, Set<EventHandler>>());
   const [connected, setConnected] = useState(false);
   const cursor = useRef(0);
+  const seen = useRef(new Set<number>());
   const restart = useRef(() => {});
 
   const setLastEventId = useCallback((id: number) => {
@@ -50,8 +52,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     let request: AbortController | undefined;
 
     function dispatch(msg: WSMessage) {
-      if (msg.id && msg.id <= cursor.current) return;
-      if (msg.id) setLastEventId(msg.id);
+      if (msg.id) {
+        // Concurrent publishers can deliver ids out of order, so a lower id is
+        // not a repeat: only an id already handled is.
+        if (seen.current.has(msg.id)) return;
+        seen.current.add(msg.id);
+        if (seen.current.size > SEEN_LIMIT) seen.current.delete(seen.current.values().next().value!);
+        setLastEventId(msg.id);
+      }
       handlers.current.get(msg.event)?.forEach(handler => handler(msg));
       handlers.current.get("*")?.forEach(handler => handler(msg));
     }
@@ -137,6 +145,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       disconnect();
       opened = false;
       attempt = cursor.current = 0;
+      seen.current.clear();
       setConnected(false);
       connect();
     };
