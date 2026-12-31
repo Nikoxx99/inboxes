@@ -1,8 +1,5 @@
 "use client";
 
-// Settings → Agents: connect MCP agents (Claude Code, Codex, opencode),
-// manage per-user agent credentials, and (admins) the org-level send switch.
-
 import { useState, useEffect, useCallback } from "react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
