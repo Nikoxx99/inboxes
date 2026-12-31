@@ -1,12 +1,21 @@
+import { getWorkspaceId, setWorkspaceId } from "@/lib/workspace";
+
 // In local dev, NEXT_PUBLIC_API_URL points to backend (http://localhost:8080).
 // In production behind a reverse proxy, both frontend and API share the same domain,
 // so we use relative paths (empty string).
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 // apiUrl builds an absolute backend URL for plain links (e.g. downloads)
-// that bypass fetch.
+// that bypass fetch. Links cannot send headers, so the workspace travels in
+// the query string.
 export function apiUrl(path: string): string {
-  return `${API_URL}${path}`;
+  const workspaceId = getWorkspaceId();
+  if (!workspaceId) return `${API_URL}${path}`;
+  return `${API_URL}${path}${path.includes("?") ? "&" : "?"}workspace_id=${workspaceId}`;
+}
+
+function workspaceHeader(workspaceId = getWorkspaceId()): Record<string, string> {
+  return workspaceId ? { "X-Workspace-ID": workspaceId } : {};
 }
 
 // Module-level flag to suppress cascading 401 API calls once session expires
@@ -19,13 +28,15 @@ interface FetchOptions extends Omit<RequestInit, "body"> {
   // trip the global 401 latch — an expected 401 there would block all
   // later calls, including the login POST itself.
   noLatch?: boolean;
+  // Workspace to query instead of the one this tab is in.
+  workspaceId?: string;
 }
 
 async function request<T = unknown>(
   path: string,
   opts?: FetchOptions
 ): Promise<T> {
-  const { body, headers, noLatch, ...rest } = opts || {};
+  const { body, headers, noLatch, workspaceId, ...rest } = opts || {};
   // Auth endpoints are exempt from the latch in both directions: a failed
   // login is a 401 that must reach the user as "invalid credentials", and
   // a successful login must always be able to reach the network.
@@ -39,6 +50,7 @@ async function request<T = unknown>(
     headers: {
       "Content-Type": "application/json",
       "X-Requested-With": "XMLHttpRequest",
+      ...(path.startsWith("/api/auth/") ? {} : workspaceHeader(workspaceId)),
       ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -65,12 +77,22 @@ async function request<T = unknown>(
       window.dispatchEvent(new CustomEvent("payment-required"));
     }
 
+    // Access to this tab's workspace ended. Start over in the session's own.
+    if (err.code === "workspace_unavailable" && !workspaceId) {
+      setWorkspaceId("");
+      window.location.href = "/d";
+    }
+
     throw new ApiError(res.status, err.error || res.statusText, err.code);
   }
 
   // A successful auth call (login, verify, claim) starts a fresh session.
   if (path.startsWith("/api/auth/")) {
     sessionExpired = false;
+  }
+  // These set a new session cookie, which now decides the workspace.
+  if (path.startsWith("/api/auth/") || (path === "/api/orgs" && rest.method === "POST")) {
+    setWorkspaceId("");
   }
 
   if (res.status === 204) return undefined as T;
@@ -89,7 +111,7 @@ export class ApiError extends Error {
 }
 
 export const api = {
-  get: <T = unknown>(path: string, opts?: { signal?: AbortSignal; noLatch?: boolean }) =>
+  get: <T = unknown>(path: string, opts?: { signal?: AbortSignal; noLatch?: boolean; workspaceId?: string }) =>
     request<T>(path, opts),
   post: <T = unknown>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
     request<T>(path, { method: "POST", body, ...opts }),
@@ -107,7 +129,7 @@ export function uploadFile(path: string, formData: FormData) {
   return fetch(`${API_URL}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: { "X-Requested-With": "XMLHttpRequest" },
+    headers: { "X-Requested-With": "XMLHttpRequest", ...workspaceHeader() },
     body: formData,
   }).then(async (res) => {
     if (!res.ok) {
@@ -146,6 +168,9 @@ export function uploadFileWithProgress(
     xhr.open("POST", `${API_URL}${path}`);
     xhr.withCredentials = true;
     xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+    for (const [name, value] of Object.entries(workspaceHeader())) {
+      xhr.setRequestHeader(name, value);
+    }
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) {

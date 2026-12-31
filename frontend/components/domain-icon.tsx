@@ -8,6 +8,8 @@ interface DomainIconProps {
   hasUnread?: boolean;
   status?: string;
   size?: "sm" | "md" | "lg";
+  /** Set for an inbox outside the current workspace: named in the label, and quieter. */
+  workspace?: string;
   onClick?: () => void;
 }
 
@@ -23,6 +25,7 @@ export function DomainIcon({
   hasUnread = false,
   status,
   size = "md",
+  workspace,
   onClick,
 }: DomainIconProps) {
   const degraded = status === "disconnected" || status === "pending";
@@ -37,13 +40,13 @@ export function DomainIcon({
       <button
         onClick={onClick}
         className={cn(
-          "flex items-center justify-center font-semibold text-white transition-all duration-200",
+          "flex items-center justify-center font-semibold text-white transition-[border-radius,opacity] duration-150",
           getDomainColor(domain),
           sizeClasses[size],
-          degraded && "opacity-50 saturate-50",
+          degraded ? "opacity-50 saturate-50" : workspace && "opacity-70 hover:opacity-100 focus-visible:opacity-100",
           active ? "rounded-2xl ring-2 ring-foreground ring-offset-2 ring-offset-background" : "rounded-[24px] hover:rounded-2xl"
         )}
-        title={domain + statusLabel}
+        title={domain + statusLabel + (workspace ? ` · ${workspace}` : "")}
       >
         {getInitials(domain)}
       </button>

@@ -22,7 +22,9 @@ const SHORTCUTS = [
     { keys: ["Shift+U"], description: "Mark as unread" },
   ]},
   { section: "Domains", items: [
-    { keys: ["\u23181-9"], description: "Switch domain" },
+    { keys: ["w"], description: "Switch inbox or workspace" },
+    { keys: ["Alt+\u2191", "Alt+\u2193"], description: "Previous or next inbox" },
+    { keys: ["\u23181-9"], description: "Go to inbox by position" },
   ]},
   { section: "Other", items: [
     { keys: ["?"], description: "Show keyboard shortcuts" },

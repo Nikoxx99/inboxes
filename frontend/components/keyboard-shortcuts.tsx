@@ -13,7 +13,7 @@ interface KeyboardShortcutsProps {
 export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { domains, activeDomain } = useDomains();
+  const { orgId, domains, activeDomain, workspaces, openInbox } = useDomains();
   const threadList = useThreadList();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -57,8 +57,29 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         e.preventDefault();
         const idx = parseInt(e.key) - 1;
         if (idx < domains.length) {
-          router.push(`/d/${domains[idx].id}/inbox`);
+          openInbox(orgId, domains[idx].id);
         }
+        return;
+      }
+
+      // Alt+Up/Down — previous or next inbox, across workspaces
+      if (e.altKey && !isMeta && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        const inboxes = workspaces.flatMap((w) =>
+          w.inboxes.map((inbox) => ({ workspaceId: w.id, id: inbox.id }))
+        );
+        if (inboxes.length < 2) return;
+        e.preventDefault();
+        const current = inboxes.findIndex((inbox) => inbox.id === activeDomain?.id);
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        const next = inboxes[(current + step + inboxes.length) % inboxes.length];
+        openInbox(next.workspaceId, next.id);
+        return;
+      }
+
+      // w — open the inbox switcher
+      if (e.key === "w" && !isMeta && !e.altKey) {
+        e.preventDefault();
+        window.dispatchEvent(new Event("open-inbox-switcher"));
         return;
       }
 
@@ -204,7 +225,7 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [router, pathname, domains, activeDomain, onCompose, threadList]);
+  }, [router, pathname, orgId, domains, activeDomain, workspaces, openInbox, onCompose, threadList]);
 
   return <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />;
 }

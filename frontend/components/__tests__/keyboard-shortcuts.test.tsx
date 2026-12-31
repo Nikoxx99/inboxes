@@ -38,11 +38,19 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/d/d1/inbox",
 }));
 
+const mockOpenInbox = vi.hoisted(() => vi.fn());
+
 // Mock domain context
 vi.mock("@/contexts/domain-context", () => ({
   useDomains: () => ({
     domains: [{ id: "d1", domain: "test.com" }],
+    orgId: "org-1",
     activeDomain: { id: "d1", domain: "test.com" },
+    workspaces: [
+      { id: "org-1", inboxes: [{ id: "d1" }] },
+      { id: "org-2", inboxes: [{ id: "d2" }, { id: "d3" }] },
+    ],
+    openInbox: mockOpenInbox,
   }),
 }));
 
@@ -230,6 +238,23 @@ describe("KeyboardShortcuts", () => {
   it("Cmd+1 switches to first domain", () => {
     render(<KeyboardShortcuts onCompose={mockOnCompose} />);
     fireEvent.keyDown(document, { key: "1", metaKey: true });
-    expect(mockRouterPush).toHaveBeenCalledWith("/d/d1/inbox");
+    expect(mockOpenInbox).toHaveBeenCalledWith("org-1", "d1");
+  });
+
+  it("Alt+Down and Alt+Up move across the inboxes of every workspace", () => {
+    render(<KeyboardShortcuts onCompose={mockOnCompose} />);
+    fireEvent.keyDown(document, { key: "ArrowDown", altKey: true });
+    expect(mockOpenInbox).toHaveBeenLastCalledWith("org-2", "d2");
+    fireEvent.keyDown(document, { key: "ArrowUp", altKey: true });
+    expect(mockOpenInbox).toHaveBeenLastCalledWith("org-2", "d3");
+  });
+
+  it("w opens the inbox switcher", () => {
+    const spy = vi.fn();
+    window.addEventListener("open-inbox-switcher", spy);
+    render(<KeyboardShortcuts onCompose={mockOnCompose} />);
+    fireEvent.keyDown(document, { key: "w" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    window.removeEventListener("open-inbox-switcher", spy);
   });
 });

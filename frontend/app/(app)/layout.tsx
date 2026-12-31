@@ -16,17 +16,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <AppConfigProvider>
         <NotificationProvider>
-          <PreferencesProvider>
-            <WSSync />
-            <PaymentWall />
-            <SessionExpiredModal />
-            <DomainProvider>
+          <WSSync />
+          <PaymentWall />
+          <SessionExpiredModal />
+          <DomainProvider>
+            <PreferencesProvider>
               <div className="flex h-screen flex-col">
                 <BillingBanner />
                 <div className="min-h-0 flex-1">{children}</div>
               </div>
-            </DomainProvider>
-          </PreferencesProvider>
+            </PreferencesProvider>
+          </DomainProvider>
         </NotificationProvider>
       </AppConfigProvider>
     </QueryClientProvider>

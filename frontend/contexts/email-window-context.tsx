@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { WORKSPACE_WILL_CHANGE } from "@/lib/workspace";
 import type { Draft } from "@/lib/types";
 
 type WindowState = "open" | "minimized" | "closed";
@@ -121,6 +123,23 @@ export function EmailWindowProvider({ children }: { children: React.ReactNode })
     setComposeState("closed");
     setComposeData(null);
   }, []);
+
+  // A message belongs to one workspace. Leaving it saves the open window as a
+  // draft there; the save starts before requests move to the next workspace.
+  useEffect(() => {
+    if (composeState === "closed") return;
+    const handleChange = () => {
+      const flush = flushRef.current;
+      if (flush) {
+        flush()
+          .then(() => toast("Draft saved"))
+          .catch(() => toast.error("Failed to save draft"));
+      }
+      closeCompose();
+    };
+    window.addEventListener(WORKSPACE_WILL_CHANGE, handleChange);
+    return () => window.removeEventListener(WORKSPACE_WILL_CHANGE, handleChange);
+  }, [composeState, closeCompose]);
 
   return (
     <EmailWindowContext.Provider

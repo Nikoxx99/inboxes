@@ -132,10 +132,57 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 				}
 			}
 
+			// The request may target another workspace of the same account.
+			// This runs after renewal, so the cookie keeps its own workspace.
+			if target := RequestedWorkspace(r); target != "" && target != claims.OrgID {
+				member, ok := resolveWorkspace(r.Context(), db, claims, target)
+				if !ok {
+					http.Error(w, `{"error":"workspace not available","code":"workspace_unavailable"}`, http.StatusForbidden)
+					return
+				}
+				claims = member
+			}
+
 			ctx := context.WithValue(r.Context(), UserContextKey, claims)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// WorkspaceHeader names the workspace a request is meant for. Without it, the
+// request runs in the workspace of the session cookie.
+const WorkspaceHeader = "X-Workspace-ID"
+
+// RequestedWorkspace reads the target workspace of a request. Plain links and
+// WebSocket upgrades cannot set headers, so GET also accepts ?workspace_id=.
+func RequestedWorkspace(r *http.Request) string {
+	if id := r.Header.Get(WorkspaceHeader); id != "" {
+		return id
+	}
+	if r.Method == http.MethodGet {
+		return r.URL.Query().Get("workspace_id")
+	}
+	return ""
+}
+
+// resolveWorkspace returns the claims of the same account in another
+// workspace. It is read from the DB every time, so a removed or disabled
+// membership loses access at once.
+func resolveWorkspace(ctx context.Context, db *pgxpool.Pool, claims *Claims, orgID string) (*Claims, bool) {
+	if db == nil || uuid.Validate(orgID) != nil {
+		return nil, false
+	}
+	member := &Claims{RegisteredClaims: claims.RegisteredClaims, OrgID: orgID}
+	err := db.QueryRow(ctx,
+		`SELECT member.id, member.role::text
+		 FROM users current
+		 JOIN users member ON member.account_id = current.account_id
+		 JOIN orgs org ON org.id = member.org_id
+		 WHERE current.id = $1 AND member.org_id = $2
+		   AND member.status = 'active' AND org.deleted_at IS NULL`,
+		claims.UserID, orgID,
+	).Scan(&member.UserID, &member.Role)
+	return member, err == nil
 }
 
 func GetCurrentUser(ctx context.Context) *Claims {

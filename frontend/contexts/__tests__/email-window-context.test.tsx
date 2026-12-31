@@ -1,7 +1,8 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { EmailWindowProvider, useEmailWindow } from "../email-window-context";
+import { WORKSPACE_WILL_CHANGE } from "@/lib/workspace";
 import type { Draft } from "@/lib/types";
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -231,5 +232,20 @@ describe("useEmailWindow", () => {
       result.current.openCompose({ subject: "New" });
     });
     expect(result.current.currentDraftId).toBeUndefined();
+  });
+
+  it("saves the open message and closes when the tab changes workspace", () => {
+    const { result } = renderHook(() => useEmailWindow(), { wrapper });
+    const flush = vi.fn().mockResolvedValue(undefined);
+    act(() => {
+      result.current.registerFlush(flush);
+      result.current.openCompose({ subject: "Hello" });
+    });
+    act(() => {
+      window.dispatchEvent(new Event(WORKSPACE_WILL_CHANGE));
+      // Synchronous: requests still go to the workspace being left.
+      expect(flush).toHaveBeenCalledTimes(1);
+    });
+    expect(result.current.composeState).toBe("closed");
   });
 });

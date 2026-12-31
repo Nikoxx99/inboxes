@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
+import { useDomains } from "@/contexts/domain-context";
 
 interface Preferences {
   stripTrackingParams: boolean;
@@ -27,19 +28,27 @@ export function usePreferences() {
 }
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
+  const { orgId } = useDomains();
   const [prefs, setPrefs] = useState<Preferences>(defaultPreferences);
 
+  // Preferences belong to the membership, so each workspace has its own.
   useEffect(() => {
+    if (!orgId) return;
+    let active = true;
     api
       .get<Record<string, unknown>>("/api/users/me/preferences")
       .then((data) => {
+        if (!active) return;
         setPrefs({
           stripTrackingParams: data.strip_tracking_params !== false,
           warnNoSubject: data.warn_no_subject !== false,
         });
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [orgId]);
 
   const updatePreference = useCallback((key: keyof Preferences, value: boolean) => {
     setPrefs((prev) => ({ ...prev, [key]: value }));

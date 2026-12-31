@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
+import { workspaceOfInbox } from "@/lib/workspace";
 import { hasLabel } from "@/lib/types";
 import type { Thread, ThreadListResponse, Label, UnreadCounts } from "@/lib/types";
 
@@ -28,14 +29,22 @@ function undoOrigin(thread: Thread | undefined): string {
     : "archive";
 }
 
-export function useThreadList(domainId: string, label: Label, page: number) {
-  return useQuery({
+// Shared by the list page and the prefetcher, so both fill the same cache entry.
+// It names the workspace that owns the inbox: a list can be fetched before,
+// during or after a workspace switch and always gets the right data.
+export function threadListQuery(domainId: string, label: Label, page = 1) {
+  return {
     queryKey: queryKeys.threads.list(domainId, label, page),
     queryFn: () =>
       api.get<ThreadListResponse>(
-        `/api/threads?domain_id=${domainId}&label=${label}&page=${page}&limit=${LIMIT}`
+        `/api/threads?domain_id=${domainId}&label=${label}&page=${page}&limit=${LIMIT}`,
+        { workspaceId: workspaceOfInbox(domainId) }
       ),
-  });
+  };
+}
+
+export function useThreadList(domainId: string, label: Label, page: number) {
+  return useQuery(threadListQuery(domainId, label, page));
 }
 
 export function useThread(threadId: string) {

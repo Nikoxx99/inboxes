@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import {
   DndContext,
@@ -42,7 +42,15 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const domainId = params.domainId as string;
-  const { setActiveDomainId, loading: domainsLoading } = useDomains();
+  const {
+    orgId,
+    domains,
+    workspaces,
+    workspacesLoading,
+    activateWorkspace,
+    setActiveDomainId,
+    loading: domainsLoading,
+  } = useDomains();
   // Always show loading on first render (both SSR and client) to avoid hydration mismatch.
   // useEffect fires client-only after hydration, switching to the real loading state.
   const [mounted, setMounted] = useState(false);
@@ -83,6 +91,29 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setActiveDomainId(domainId);
   }, [domainId, setActiveDomainId]);
+
+  // Back, Forward and shared links can point at an inbox of another workspace.
+  // The URL wins: the tab follows it once per navigation, so a switch that is
+  // still on its way to a new URL is left alone.
+  const settledDomainRef = useRef<string | null>(null);
+  const inCurrentWorkspace = domains.some((d) => d.id === domainId);
+  const ownerId = inCurrentWorkspace
+    ? orgId
+    : workspaces.find((w) => w.inboxes.some((i) => i.id === domainId))?.id;
+  useEffect(() => {
+    if (domainsLoading || !ownerId || settledDomainRef.current === domainId) return;
+    settledDomainRef.current = domainId;
+    if (ownerId !== orgId) activateWorkspace(ownerId);
+  }, [domainsLoading, ownerId, domainId, orgId, activateWorkspace]);
+  const resolvingWorkspace =
+    settledDomainRef.current !== domainId &&
+    !inCurrentWorkspace &&
+    (workspacesLoading || !!ownerId);
+
+  // Settings show one workspace; close them when the tab moves to another.
+  useEffect(() => {
+    setSettingsOpen(false);
+  }, [orgId]);
 
   function handleCompose() {
     openCompose();
@@ -216,10 +247,16 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
               Subscription activated! You now have full access.
             </div>
           )}
-          {children}
+          {resolvingWorkspace ? (
+            <div className="flex items-center justify-center h-full">
+              <Spinner className="h-6 w-6" />
+            </div>
+          ) : (
+            children
+          )}
         </main>
         <FloatingComposeWindow />
-        <SettingsModal open={settingsOpen} onOpenChange={(v) => { setSettingsOpen(v); if (!v) setSettingsTab(undefined); }} defaultTab={settingsTab} />
+        <SettingsModal key={orgId} open={settingsOpen} onOpenChange={(v) => { setSettingsOpen(v); if (!v) setSettingsTab(undefined); }} defaultTab={settingsTab} />
         <NotificationListener />
         <KeyboardShortcuts onCompose={handleCompose} />
       </div>
