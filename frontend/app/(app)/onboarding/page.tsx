@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDomains } from "@/contexts/domain-context";
@@ -22,11 +22,7 @@ import type { Domain, DiscoveredAddress } from "@/lib/types";
 import {
   Check,
   Minus,
-  Key,
-  Globe,
-  Download,
   Users,
-  ArrowRight,
   Star,
   Archive,
   Search,
@@ -90,6 +86,7 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [webhookWarning, setWebhookWarning] = useState<string | null>(null);
+  const syncInitiatedRef = useRef(false);
   const {
     progress: syncProgress,
     result: syncResult,
@@ -101,38 +98,50 @@ export default function OnboardingPage() {
     resumeJob,
   } = useSyncJob();
 
-  // Handle Stripe checkout success redirect
+  // Handle Stripe checkout success redirect. Keep the timer in a separate
+  // effect so router.replace updating searchParams does not cancel it.
   useEffect(() => {
     if (searchParams.get("billing") === "success") {
       setBillingSuccess(true);
       router.replace("/onboarding");
-      const timer = setTimeout(() => setBillingSuccess(false), 5000);
-      return () => clearTimeout(timer);
     }
   }, [searchParams, router]);
 
+  useEffect(() => {
+    if (!billingSuccess) return;
+    const timer = setTimeout(() => setBillingSuccess(false), 5000);
+    return () => clearTimeout(timer);
+  }, [billingSuccess]);
+
   // Resume onboarding at the right step based on server state
   useEffect(() => {
+    let active = true;
     async function checkStatus() {
       try {
         const res = await api.get<{ step: Step; sync_in_progress?: boolean; sync_job_id?: string }>("/api/onboarding/status");
+        if (!active) return;
+
+        // If a sync is already in progress, mark sync as initiated before
+        // entering the sync step so the auto-start effect does not launch a second job.
+        if (res.sync_in_progress && res.sync_job_id) {
+          syncInitiatedRef.current = true;
+          resumeJob(res.sync_job_id);
+        }
+
         setStep(res.step);
 
         // If resuming at domains step, load domains from DB
         if (res.step === "domains" || res.step === "sync" || res.step === "addresses") {
           const domainData = await api.get<Domain[]>("/api/domains/all");
+          if (!active) return;
           setDomains(domainData);
           setSelectedDomainIds(new Set(domainData.filter((d) => !d.hidden).map((d) => d.id)));
-        }
-
-        // If a sync is already in progress, resume polling
-        if (res.sync_in_progress && res.sync_job_id) {
-          resumeJob(res.sync_job_id);
         }
 
         // If resuming at addresses step, load addresses
         if (res.step === "addresses") {
           const rows = await api.get<DiscoveredAddress[]>("/api/onboarding/addresses");
+          if (!active) return;
           setDiscoveredAddresses(rows || []);
           const defaults: Record<string, "group"> = {};
           (rows || []).forEach((a) => {
@@ -141,18 +150,29 @@ export default function OnboardingPage() {
           setAddressAssignments(defaults);
         }
       } catch {
-        setStep("connect");
+        if (active) setStep("connect");
       }
     }
     checkStatus();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      active = false;
+    };
+  }, [resumeJob]);
 
-  // Auto-trigger sync when entering the sync step (only if not already running)
+  // Auto-trigger sync once when entering the sync step (unless resumed or already running)
   useEffect(() => {
-    if (step === "sync" && !syncRunning && !syncComplete && !syncResult) {
-      startSync();
+    if (
+      step !== "sync" ||
+      syncInitiatedRef.current ||
+      syncRunning ||
+      syncComplete ||
+      syncResult
+    ) {
+      return;
     }
-  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+    syncInitiatedRef.current = true;
+    startSync();
+  }, [step, syncRunning, syncComplete, syncResult, startSync]);
 
   const [tipIndex, setTipIndex] = useState(0);
 
@@ -169,6 +189,7 @@ export default function OnboardingPage() {
 
   async function handleConnect(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -187,6 +208,7 @@ export default function OnboardingPage() {
   }
 
   async function handleSelectDomains() {
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -203,6 +225,7 @@ export default function OnboardingPage() {
         .catch(() => {
           setWebhookWarning("Failed to register webhook with Resend. Incoming emails won\u2019t sync automatically. Check your PUBLIC_URL and network settings.");
         });
+      syncInitiatedRef.current = false;
       setStep("sync");
     } catch (err) {
       setError(
@@ -216,23 +239,30 @@ export default function OnboardingPage() {
   // When aliases are ready (scan complete), fetch addresses and show selection.
   // Sync continues importing in background.
   useEffect(() => {
-    if (aliasesReady && step === "sync") {
-      api
-        .get<DiscoveredAddress[]>("/api/onboarding/addresses")
-        .then((rows) => {
-          setDiscoveredAddresses(rows || []);
-          const defaults: Record<string, "group"> = {};
-          (rows || []).forEach((a) => {
-            defaults[a.id] = "group";
-          });
-          setAddressAssignments(defaults);
-          setStep("addresses");
-        })
-        .catch(() => { toast.error("Failed to load addresses"); });
-    }
+    if (!aliasesReady || step !== "sync") return;
+    let active = true;
+    api
+      .get<DiscoveredAddress[]>("/api/onboarding/addresses")
+      .then((rows) => {
+        if (!active) return;
+        setDiscoveredAddresses(rows || []);
+        const defaults: Record<string, "group"> = {};
+        (rows || []).forEach((a) => {
+          defaults[a.id] = "group";
+        });
+        setAddressAssignments(defaults);
+        setStep("addresses");
+      })
+      .catch(() => {
+        if (active) toast.error("Failed to load addresses");
+      });
+    return () => {
+      active = false;
+    };
   }, [aliasesReady, step]);
 
   async function handleComplete() {
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -296,6 +326,7 @@ export default function OnboardingPage() {
             <button
               type="button"
               onClick={() => setWebhookWarning(null)}
+              aria-label="Dismiss warning"
               className="absolute top-3 right-3 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
@@ -327,7 +358,7 @@ export default function OnboardingPage() {
             <form onSubmit={handleConnect}>
               <CardContent className="space-y-4">
                 {error && (
-                  <div className="notice p-3 text-sm text-destructive">
+                  <div role="alert" className="notice p-3 text-sm text-destructive">
                     {error}
                   </div>
                 )}
@@ -366,6 +397,11 @@ export default function OnboardingPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {error && (
+                <div role="alert" className="notice p-3 text-sm text-destructive mb-4">
+                  {error}
+                </div>
+              )}
               <div className="space-y-3">
                 <button
                   type="button"
@@ -474,7 +510,7 @@ export default function OnboardingPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {(error || syncError) && (
-                <div className="notice p-3 text-sm text-destructive">
+                <div role="alert" className="notice p-3 text-sm text-destructive">
                   {error || syncError}
                 </div>
               )}
@@ -566,9 +602,22 @@ export default function OnboardingPage() {
               )}
             </CardContent>
             <CardFooter>
-              <div className="flex items-center gap-2 w-full text-sm text-muted-foreground justify-center">
-                <Spinner className="h-4 w-4" /> Scanning your emails...
-              </div>
+              {syncError && !syncRunning ? (
+                <Button
+                  type="button"
+                  className="w-full"
+                  onClick={() => {
+                    syncInitiatedRef.current = true;
+                    startSync();
+                  }}
+                >
+                  Retry import
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2 w-full text-sm text-muted-foreground justify-center">
+                  <Spinner className="h-4 w-4" /> Scanning your emails...
+                </div>
+              )}
             </CardFooter>
           </Card>
         )}
@@ -590,7 +639,7 @@ export default function OnboardingPage() {
             )}
             <CardContent>
               {error && (
-                <div className="notice p-3 text-sm text-destructive mb-4">
+                <div role="alert" className="notice p-3 text-sm text-destructive mb-4">
                   {error}
                 </div>
               )}
@@ -616,6 +665,8 @@ export default function OnboardingPage() {
                         {(["individual", "group", "skip"] as const).map((type) => (
                           <button
                             key={type}
+                            type="button"
+                            aria-pressed={addressAssignments[addr.id] === type}
                             onClick={() =>
                               setAddressAssignments((prev) => ({
                                 ...prev,

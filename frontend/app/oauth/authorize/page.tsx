@@ -47,22 +47,39 @@ function AuthorizeCard() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let active = true;
     api
       .get<{ email: string }>("/api/users/me", { noLatch: true })
-      .then((u) => setMe(u))
+      .then((u) => {
+        if (active) setMe(u);
+      })
       .catch(() => {
+        if (!active) return;
         const here = window.location.pathname + window.location.search;
         router.replace("/login?next=" + encodeURIComponent(here));
       })
-      .finally(() => setChecking(false));
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   useEffect(() => {
     if (!clientId) return;
+    let active = true;
     api
       .get<{ name: string }>(`/api/oauth/client?client_id=${encodeURIComponent(clientId)}`)
-      .then((c) => setClientName(c.name))
-      .catch(() => setClientName(""));
+      .then((c) => {
+        if (active) setClientName(c.name);
+      })
+      .catch(() => {
+        if (active) setClientName("");
+      });
+    return () => {
+      active = false;
+    };
   }, [clientId]);
 
   const paramsValid =
@@ -83,6 +100,7 @@ function AuthorizeCard() {
   }
 
   async function approve() {
+    if (working || !paramsValid) return;
     setError("");
     setWorking(true);
     try {

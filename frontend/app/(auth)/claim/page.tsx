@@ -2,6 +2,7 @@
 
 import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,27 +39,44 @@ function ClaimForm() {
   const [hasAccount, setHasAccount] = useState(false);
 
   useEffect(() => {
+    if (!token) {
+      setValidating(false);
+      setValid(false);
+      return;
+    }
+    let active = true;
+    setValidating(true);
     async function validate() {
       try {
         const res = await api.get<{ email: string; has_account?: boolean }>(
-          `/api/auth/claim/validate?token=${token}`
+          `/api/auth/claim/validate?token=${encodeURIComponent(token)}`
         );
+        if (!active) return;
         setEmail(res.email);
         setHasAccount(res.has_account ?? false);
         setValid(true);
       } catch {
-        setValid(false);
+        if (active) setValid(false);
       } finally {
-        setValidating(false);
+        if (active) setValidating(false);
       }
     }
-    if (token) validate();
-    else setValidating(false);
+    validate();
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Please enter your name");
+      return;
+    }
 
     if (!hasAccount) {
       const pwError = validatePassword(password);
@@ -71,7 +89,7 @@ function ClaimForm() {
     setLoading(true);
 
     try {
-      await api.post("/api/auth/claim", { token, name, password: hasAccount ? undefined : password });
+      await api.post("/api/auth/claim", { token, name: trimmedName, password: hasAccount ? undefined : password });
       router.push("/d");
     } catch (err) {
       if (err instanceof ApiError) {
@@ -170,9 +188,9 @@ function ClaimForm() {
             {loading ? <Spinner className="mr-2" /> : null}
             {hasAccount ? "Accept invitation" : "Set up account"}
           </Button>
-          <a href="/login" className="text-sm text-muted-foreground hover:text-foreground">
+          <Link href="/login" className="text-sm text-muted-foreground hover:text-foreground">
             Back to sign in
-          </a>
+          </Link>
         </CardFooter>
       </form>
     </Card>

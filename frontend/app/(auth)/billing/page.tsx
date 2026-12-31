@@ -12,7 +12,6 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { CreditCard } from "lucide-react";
 
 interface BillingInfo {
   plan: string;
@@ -31,12 +30,14 @@ export default function BillingPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function load() {
       try {
         const [b, u] = await Promise.all([
           api.get<BillingInfo>("/api/billing"),
           api.get<Me>("/api/users/me"),
         ]);
+        if (!active) return;
         if (b.plan === "pro") {
           // Plan is active — nothing to fix here
           router.replace("/d");
@@ -45,6 +46,7 @@ export default function BillingPage() {
         setBilling(b);
         setMe(u);
       } catch (err) {
+        if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
           router.replace("/login");
           return;
@@ -53,9 +55,13 @@ export default function BillingPage() {
       }
     }
     load();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   async function startCheckout() {
+    if (actionLoading) return;
     setActionLoading(true);
     setError("");
     try {
@@ -71,10 +77,13 @@ export default function BillingPage() {
   }
 
   async function openPortal() {
+    if (actionLoading) return;
     setActionLoading(true);
     setError("");
     try {
       const res = await api.post<{ url: string }>("/api/billing/portal");
+      const parsed = new URL(res.url);
+      if (parsed.protocol !== "https:") throw new Error("Invalid portal URL");
       window.location.href = res.url;
     } catch {
       setError("Failed to open the billing portal. Please try again.");
@@ -86,7 +95,7 @@ export default function BillingPage() {
     return (
       <div className="flex items-center justify-center py-16">
         {error ? (
-          <p className="text-sm text-destructive">{error}</p>
+          <p role="alert" className="text-sm text-destructive">{error}</p>
         ) : (
           <Spinner className="h-8 w-8" />
         )}
@@ -153,7 +162,7 @@ export default function BillingPage() {
             Back to inbox
           </Button>
         )}
-        {error && <p className="text-sm text-destructive text-center">{error}</p>}
+        {error && <p role="alert" className="text-sm text-destructive text-center">{error}</p>}
       </CardContent>
     </Card>
   );
