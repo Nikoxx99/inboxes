@@ -38,7 +38,7 @@ interface ThreadToolbarProps {
   selectAllPages: boolean;
   onToggleSelectAll: () => void;
   onSelectIds: (ids: string[]) => void;
-  onToggleSelectAllPages: () => void;
+  onToggleSelectAllPages?: () => void;
   onBulkAction: (action: string) => void;
   onRefresh: () => void;
   onMarkAllRead?: () => void;
@@ -178,8 +178,9 @@ export function ThreadToolbar({
   const end = Math.min(page * limit, total);
   const totalPages = Math.ceil(total / limit);
 
-  const showSelectAllBanner = allSelected && total > threads.length && !selectAllPages;
-  const showSelectedAllBanner = selectAllPages;
+  const canSelectAllPages = Boolean(onToggleSelectAllPages);
+  const showSelectAllBanner = canSelectAllPages && allSelected && total > threads.length && !selectAllPages;
+  const showSelectedAllBanner = canSelectAllPages && selectAllPages;
 
   return (
     <div ref={toolbarRef}>

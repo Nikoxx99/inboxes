@@ -158,12 +158,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     setSelectAllPages(false);
   }, [domainId, label]);
 
-  // Reset selection and focus when search changes
+  // Reset selection and focus when search query or scope changes
   useEffect(() => {
     clearSelectionRef.current();
     setFocusedIndex(-1);
     setSelectAllPages(false);
-  }, [searchQuery]);
+  }, [searchQuery, scopeFolder]);
 
   // Listen for focus-search custom event (from keyboard shortcuts)
   useEffect(() => {
@@ -279,6 +279,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
   );
 
   const handleToggleSelectAllPages = useCallback(() => {
+    if (isSearching) {
+      setSelectAllPages(false);
+      return;
+    }
     if (selectAllPages) {
       setSelectAllPages(false);
       selection.clearSelection();
@@ -286,12 +290,13 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
       selection.selectIds(activeThreads.map((t) => t.id));
       setSelectAllPages(true);
     }
-  }, [selectAllPages, selection, activeThreads]);
+  }, [isSearching, selectAllPages, selection, activeThreads]);
 
   const handleBulkAction = useCallback(
     (actionStr: string) => {
       const ids = Array.from(selection.selectedIds);
-      if (ids.length === 0 && !selectAllPages) return;
+      const effectiveSelectAll = !isSearching && selectAllPages;
+      if (ids.length === 0 && !effectiveSelectAll) return;
 
       let action = actionStr;
       let moveFolder: string | undefined;
@@ -314,21 +319,34 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           threadIds: ids,
           action,
           label: moveFolder,
-          selectAll: selectAllPages || undefined,
-          filterLabel: selectAllPages ? label : undefined,
-          filterDomainId: selectAllPages ? domainId : undefined,
+          selectAll: effectiveSelectAll || undefined,
+          filterLabel: effectiveSelectAll ? label : undefined,
+          filterDomainId: effectiveSelectAll ? domainId : undefined,
         },
         {
           onSuccess: () => {
             if (removesFromView) {
               selection.clearSelection();
               setSelectAllPages(false);
+              if (selectedThreadId && (effectiveSelectAll || ids.includes(selectedThreadId))) {
+                updateParams({ thread: null });
+              }
             }
           },
         }
       );
     },
-    [selection.selectedIds, selection.clearSelection, bulkMutation, selectAllPages, label, domainId]
+    [
+      selection.selectedIds,
+      selection.clearSelection,
+      bulkMutation,
+      isSearching,
+      selectAllPages,
+      label,
+      domainId,
+      selectedThreadId,
+      updateParams,
+    ]
   );
 
   const handleMarkAllRead = useCallback(() => {
@@ -455,6 +473,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           className="flex-1 flex items-center gap-2 max-w-md"
           onSubmit={(e) => {
             e.preventDefault();
+            setSelectAllPages(false);
             updateParams(
               { q: searchInput.trim() || null, page: null, thread: null },
               true
@@ -476,9 +495,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
             <>
               <button
                 type="button"
-                onClick={() =>
-                  updateParams({ scope: scopeFolder ? null : "folder", page: null })
-                }
+                onClick={() => {
+                  setSelectAllPages(false);
+                  updateParams({ scope: scopeFolder ? null : "folder", page: null });
+                }}
                 className={`h-9 whitespace-nowrap px-3 text-xs lowercase transition-colors ${scopeFolder ? "bg-foreground text-background" : "bg-plate-2 text-muted-foreground hover:text-foreground"}`}
                 title={scopeFolder ? "Searching this folder only" : "Searching all mail"}
               >
@@ -487,6 +507,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               <button
                 type="button"
                 onClick={() => {
+                  setSelectAllPages(false);
                   setSearchInput("");
                   updateParams({ q: null, scope: null, page: null });
                 }}
@@ -510,10 +531,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
         allSelected={selection.allSelected}
         someSelected={selection.someSelected}
         hasSelection={selection.selectedIds.size > 0}
-        selectAllPages={selectAllPages}
+        selectAllPages={isSearching ? false : selectAllPages}
         onToggleSelectAll={handleToggleSelectAll}
         onSelectIds={handleSelectIds}
-        onToggleSelectAllPages={handleToggleSelectAllPages}
+        onToggleSelectAllPages={isSearching ? undefined : handleToggleSelectAllPages}
         onBulkAction={handleBulkAction}
         onRefresh={handleRefresh}
         onMarkAllRead={!isSearching && label !== "trash" && label !== "spam" && label !== "drafts" ? handleMarkAllRead : undefined}

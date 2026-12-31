@@ -362,6 +362,25 @@ describe("ThreadToolbar", () => {
     expect(screen.getByTitle("Report spam")).toBeInTheDocument();
   });
 
+  it("omits select-all-pages banner when onToggleSelectAllPages is not provided", () => {
+    render(
+      <ThreadToolbar
+        {...baseProps}
+        allSelected={true}
+        selectAllPages={true}
+        onToggleSelectAllPages={undefined}
+        total={100}
+        limit={50}
+      />
+    );
+    expect(
+      screen.queryByText(/Select all 100 conversations/)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/All 100 conversations are selected/)
+    ).not.toBeInTheDocument();
+  });
+
   it("closes dropdown menus on Escape and keeps only one open at a time", () => {
     render(
       <ThreadToolbar
