@@ -20,6 +20,7 @@ function workspaceHeader(workspaceId = getWorkspaceId()): Record<string, string>
 
 // Module-level flag to suppress cascading 401 API calls once session expires
 let sessionExpired = false;
+let sessionVersion = 0;
 
 interface FetchOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
@@ -45,6 +46,8 @@ async function request<T = unknown>(
   if (sessionExpired && !latchExempt) {
     throw new ApiError(401, "Session expired");
   }
+  const version = sessionVersion;
+  const requestedWorkspace = workspaceId ?? getWorkspaceId();
   const res = await fetch(`${API_URL}${path}`, {
     credentials: "include",
     headers: {
@@ -62,7 +65,7 @@ async function request<T = unknown>(
 
     // Global 401 interceptor — show session expired modal instead of hard redirect
     if (res.status === 401) {
-      if (latchExempt) {
+      if (latchExempt || version !== sessionVersion || rest.signal?.aborted) {
         throw new ApiError(401, err.error || "unauthorized", err.code);
       }
       if (!sessionExpired) {
@@ -78,7 +81,7 @@ async function request<T = unknown>(
     }
 
     // Access to this tab's workspace ended. Start over in the session's own.
-    if (err.code === "workspace_unavailable" && !workspaceId) {
+    if (err.code === "workspace_unavailable" && !workspaceId && requestedWorkspace && requestedWorkspace === getWorkspaceId() && version === sessionVersion) {
       setWorkspaceId("");
       window.location.href = "/d";
     }
@@ -86,12 +89,12 @@ async function request<T = unknown>(
     throw new ApiError(res.status, err.error || res.statusText, err.code);
   }
 
-  // A successful auth call (login, verify, claim) starts a fresh session.
-  if (path.startsWith("/api/auth/")) {
+  if (rest.method === "POST" && [
+    "/api/auth/login", "/api/auth/logout", "/api/auth/signup",
+    "/api/auth/verify-email", "/api/auth/claim", "/api/orgs",
+  ].includes(path)) {
+    sessionVersion++;
     sessionExpired = false;
-  }
-  // These set a new session cookie, which now decides the workspace.
-  if (path.startsWith("/api/auth/") || (path === "/api/orgs" && rest.method === "POST")) {
     setWorkspaceId("");
   }
 
@@ -113,11 +116,11 @@ export class ApiError extends Error {
 export const api = {
   get: <T = unknown>(path: string, opts?: { signal?: AbortSignal; noLatch?: boolean; workspaceId?: string }) =>
     request<T>(path, opts),
-  post: <T = unknown>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+  post: <T = unknown>(path: string, body?: unknown, opts?: { signal?: AbortSignal; workspaceId?: string }) =>
     request<T>(path, { method: "POST", body, ...opts }),
-  patch: <T = unknown>(path: string, body?: unknown, opts?: { signal?: AbortSignal }) =>
+  patch: <T = unknown>(path: string, body?: unknown, opts?: { signal?: AbortSignal; workspaceId?: string }) =>
     request<T>(path, { method: "PATCH", body, ...opts }),
-  delete: <T = unknown>(path: string, opts?: { signal?: AbortSignal }) =>
+  delete: <T = unknown>(path: string, opts?: { signal?: AbortSignal; workspaceId?: string }) =>
     request<T>(path, { method: "DELETE", ...opts }),
 };
 

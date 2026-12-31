@@ -3,11 +3,17 @@
 import { useState, useCallback, useMemo, useRef } from "react";
 
 export function useThreadSelection(threadIds: string[]) {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const anchorIndexRef = useRef<number | null>(null);
+  const [selection, setSelectedIds] = useState(() => new Set<string>());
+  const anchor = useRef<string | null>(null);
+  const selectedIds = useMemo(() => {
+    if (!selection.size) return selection;
+    const visible = new Set(threadIds);
+    return new Set([...selection].filter(id => visible.has(id)));
+  }, [threadIds, selection]);
+  if (selectedIds.size !== selection.size) setSelectedIds(selectedIds);
 
   const toggleSelect = useCallback((id: string) => {
-    anchorIndexRef.current = null;
+    anchor.current = null;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -23,9 +29,10 @@ export function useThreadSelection(threadIds: string[]) {
   // selects everything between the last clicked row and this one.
   const selectClick = useCallback(
     (id: string, index: number, shiftKey: boolean) => {
-      if (shiftKey && anchorIndexRef.current !== null) {
-        const start = Math.min(anchorIndexRef.current, index);
-        const end = Math.max(anchorIndexRef.current, index);
+      const startIndex = anchor.current ? threadIds.indexOf(anchor.current) : -1;
+      if (shiftKey && startIndex >= 0) {
+        const start = Math.min(startIndex, index);
+        const end = Math.max(startIndex, index);
         const range = threadIds.slice(start, end + 1);
         setSelectedIds((prev) => {
           const next = new Set(prev);
@@ -33,40 +40,24 @@ export function useThreadSelection(threadIds: string[]) {
           return next;
         });
       } else {
-        setSelectedIds((prev) => {
-          const next = new Set(prev);
-          if (next.has(id)) {
-            next.delete(id);
-          } else {
-            next.add(id);
-          }
-          return next;
-        });
+        toggleSelect(id);
       }
-      anchorIndexRef.current = index;
+      anchor.current = id;
     },
-    [threadIds]
+    [threadIds, toggleSelect]
   );
-
-  const toggleSelectAll = useCallback(() => {
-    setSelectedIds((prev) => {
-      if (prev.size === threadIds.length && threadIds.length > 0) {
-        return new Set();
-      }
-      return new Set(threadIds);
-    });
-  }, [threadIds]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedIds(new Set());
-  }, []);
 
   const allSelected = threadIds.length > 0 && selectedIds.size === threadIds.length;
   const someSelected = selectedIds.size > 0 && !allSelected;
 
   const selectIds = useCallback((ids: string[]) => {
+    anchor.current = null;
     setSelectedIds(new Set(ids));
   }, []);
+  const clearSelection = useCallback(() => selectIds([]), [selectIds]);
+  const toggleSelectAll = useCallback(() => {
+    selectIds(allSelected ? [] : threadIds);
+  }, [allSelected, threadIds, selectIds]);
 
   return useMemo(
     () => ({

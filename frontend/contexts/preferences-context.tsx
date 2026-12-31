@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useMemo, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/lib/api";
 import { useDomains } from "@/contexts/domain-context";
 
@@ -29,44 +31,34 @@ export function usePreferences() {
 
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
   const { orgId } = useDomains();
-  const [prefs, setPrefs] = useState<Preferences>(defaultPreferences);
-
-  // Preferences belong to the membership, so each workspace has its own.
-  useEffect(() => {
-    if (!orgId) return;
-    let active = true;
-    api
-      .get<Record<string, unknown>>("/api/users/me/preferences")
-      .then((data) => {
-        if (!active) return;
-        setPrefs({
-          stripTrackingParams: data.strip_tracking_params !== false,
-          warnNoSubject: data.warn_no_subject !== false,
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [orgId]);
+  const qc = useQueryClient();
+  const { data: prefs = defaultPreferences } = useQuery({
+    queryKey: queryKeys.users.preferences(orgId),
+    enabled: !!orgId,
+    queryFn: async ({ signal }) => {
+      const data = await api.get<Record<string, unknown>>("/api/users/me/preferences", {
+        workspaceId: orgId, signal,
+      });
+      return {
+        stripTrackingParams: data.strip_tracking_params !== false,
+        warnNoSubject: data.warn_no_subject !== false,
+      };
+    },
+  });
 
   const updatePreference = useCallback((key: keyof Preferences, value: boolean) => {
-    setPrefs((prev) => ({ ...prev, [key]: value }));
-
-    const keyMap: Record<string, string> = {
-      stripTrackingParams: "strip_tracking_params",
-      warnNoSubject: "warn_no_subject",
-    };
-    const apiKey = keyMap[key] || key;
-    api.patch("/api/users/me/preferences", { [apiKey]: value }).catch(() => {
-      // Revert on failure
-      setPrefs((prev) => ({ ...prev, [key]: !value }));
+    if (!orgId) return;
+    const queryKey = queryKeys.users.preferences(orgId);
+    void qc.cancelQueries({ queryKey });
+    const previous = qc.getQueryData<Preferences>(queryKey) ?? defaultPreferences;
+    const field = key === "stripTrackingParams" ? "strip_tracking_params" : "warn_no_subject";
+    qc.setQueryData(queryKey, { ...previous, [key]: value });
+    api.patch("/api/users/me/preferences", { [field]: value }, { workspaceId: orgId }).catch(() => {
+      qc.setQueryData<Preferences>(queryKey, current =>
+        current?.[key] === value ? { ...current, [key]: previous[key] } : current);
     });
-  }, []);
+  }, [orgId, qc]);
 
-  return (
-    <PreferencesContext.Provider value={{ ...prefs, updatePreference }}>
-      {children}
-    </PreferencesContext.Provider>
-  );
+  const value = useMemo(() => ({ ...prefs, updatePreference }), [prefs, updatePreference]);
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }

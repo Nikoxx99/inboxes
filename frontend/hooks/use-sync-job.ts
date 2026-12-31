@@ -3,113 +3,73 @@ import { useNotifications } from "@/contexts/notification-context";
 import { api } from "@/lib/api";
 import type { SyncJob, WSMessage } from "@/lib/types";
 
-/** Progress polls at 5s (was 2s). WS delivers completion instantly. */
 const PROGRESS_INTERVAL = 5000;
 
 export function useSyncJob() {
   const { subscribe } = useNotifications();
   const [job, setJob] = useState<SyncJob | null>(null);
   const [error, setError] = useState<string>("");
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeJobId = useRef<string | null>(null);
+  const generation = useRef(0);
+  const running = job?.status === "pending" || job?.status === "running";
+  const jobId = running ? job.id : undefined;
 
-  const stopTracking = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    activeJobId.current = null;
-  }, []);
-
-  // WS: instant completion — no need to wait for next poll cycle
   useEffect(() => {
-    const unsub = subscribe("sync.completed", (msg: WSMessage) => {
-      if (!activeJobId.current) return;
-      stopTracking();
-      setJob((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          status: "completed" as const,
-          phase: "done",
-          sent_count:
-            (msg.payload?.sent_count as number) ?? prev.sent_count,
-          received_count:
-            (msg.payload?.received_count as number) ?? prev.received_count,
-          thread_count:
-            (msg.payload?.thread_count as number) ?? prev.thread_count,
-        };
+    if (!jobId) return;
+    const current = generation.current;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const data = await api.get<SyncJob>(`/api/sync/${jobId}`);
+        if (current !== generation.current) return;
+        setJob(data);
+        if (data.status === "failed" || data.status === "completed") {
+          setError(data.error_message ?? "");
+          return;
+        }
+      } catch {
+        // A transient failure can recover on the next poll.
+      }
+      if (current === generation.current) timer = setTimeout(poll, PROGRESS_INTERVAL);
+    };
+    timer = setTimeout(poll, PROGRESS_INTERVAL);
+    const unsubscribe = subscribe("sync.completed", ({ payload }: WSMessage) => {
+      if (current !== generation.current) return;
+      ++generation.current;
+      clearTimeout(timer);
+      setJob(prev => prev && {
+        ...prev, status: "completed", phase: "done",
+        sent_count: (payload?.sent_count as number) ?? prev.sent_count,
+        received_count: (payload?.received_count as number) ?? prev.received_count,
+        thread_count: (payload?.thread_count as number) ?? prev.thread_count,
       });
     });
-    return unsub;
-  }, [subscribe, stopTracking]);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [jobId, subscribe]);
 
-  const pollProgress = useCallback(
-    (jobId: string) => {
-      timerRef.current = setTimeout(async () => {
-        try {
-          const data = await api.get<SyncJob>(`/api/sync/${jobId}`);
-          setJob(data);
-          if (data.status === "completed" || data.status === "failed") {
-            stopTracking();
-            if (data.status === "failed" && data.error_message) {
-              setError(data.error_message);
-            }
-            return;
-          }
-        } catch {
-          // Silently continue — WS may still deliver completion
-        }
-        if (activeJobId.current) pollProgress(jobId);
-      }, PROGRESS_INTERVAL);
-    },
-    [stopTracking]
-  );
+  useEffect(() => () => { ++generation.current; }, []);
 
-  const startTracking = useCallback(
-    (jobId: string) => {
-      activeJobId.current = jobId;
-      pollProgress(jobId);
-    },
-    [pollProgress]
-  );
-
-  const startSync = useCallback(async () => {
+  const load = useCallback(async (id?: string) => {
+    const current = ++generation.current;
     setError("");
     setJob(null);
     try {
-      const data = await api.post<SyncJob>("/api/sync");
+      const data = id
+        ? await api.get<SyncJob>(`/api/sync/${id}`)
+        : await api.post<SyncJob>("/api/sync");
+      if (current !== generation.current) return null;
       setJob(data);
-      if (data.status !== "completed" && data.status !== "failed") {
-        startTracking(data.id);
-      }
       return data;
     } catch {
-      setError("Failed to start sync");
+      if (current === generation.current) setError(id ? "Failed to resume sync" : "Failed to start sync");
       return null;
     }
-  }, [startTracking]);
+  }, []);
 
-  const resumeJob = useCallback(
-    (jobId: string) => {
-      setError("");
-      api
-        .get<SyncJob>(`/api/sync/${jobId}`)
-        .then((data) => {
-          setJob(data);
-          if (data.status !== "completed" && data.status !== "failed") {
-            startTracking(jobId);
-          }
-        })
-        .catch(() => setError("Failed to resume sync"));
-    },
-    [startTracking]
-  );
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => stopTracking();
-  }, [stopTracking]);
+  const startSync = useCallback(() => load(), [load]);
+  const resumeJob = useCallback((id: string) => { void load(id); }, [load]);
 
   const aliasesReady = !!(
     job &&
@@ -159,8 +119,7 @@ export function useSyncJob() {
   return {
     job,
     error,
-    isRunning:
-      job?.status === "pending" || job?.status === "running",
+    isRunning: running,
     isComplete: job?.status === "completed",
     isFailed: job?.status === "failed",
     aliasesReady,

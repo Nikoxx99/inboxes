@@ -1,35 +1,5 @@
 import { Page, expect } from "@playwright/test";
 
-/**
- * Page object for thread list and thread view interactions.
- *
- * Selectors derived from actual components:
- *
- * ThreadListPage (thread-list-page.tsx):
- *   - Search input: input[placeholder*="Search"]
- *   - Clear search: button with X icon next to search
- *   - Empty state: "Your inbox is empty", "No sent messages", etc.
- *   - Search no results: "No results found for"
- *   - Thread list: div[role="list"][aria-label="Email threads"]
- *
- * ThreadList (thread-list.tsx):
- *   - Thread rows: div[role="listitem"] containing subject text
- *   - Star button: button[aria-label="Star"] / button[aria-label="Unstar"]
- *   - Archive button: button[aria-label="Archive"]
- *   - Trash button: button[aria-label="Trash"]
- *   - Read/unread: button[aria-label="Mark as read"] / button[aria-label="Mark as unread"]
- *   - Unread indicator: font-semibold class on subject span
- *
- * ThreadView (thread-view.tsx):
- *   - Header: h2 with thread subject
- *   - Star button: button[title="Star"] / button[title="Unstar"]
- *   - Archive button: button[title="Archive"]
- *   - Trash button: button[title="Trash"]
- *   - Back button: ArrowLeft icon button
- *   - Reply bar: button with "Reply" text
- *   - Individual emails: expanded EmailMessage cards (div.rounded-lg.border)
- *   - Email from address: displayed in expanded email header
- */
 export class ThreadsPage {
   constructor(private page: Page) {}
 
@@ -101,9 +71,8 @@ export class ThreadsPage {
 
   /** Assert individual email messages are visible in the thread view. */
   async expectEmailsVisible() {
-    // Expanded emails render as div.rounded-lg.border with email content
     await expect(
-      this.page.locator("div.rounded-lg.border").first(),
+      this.page.getByRole("button", { name: /^Collapse email from / }).first(),
     ).toBeVisible({ timeout: 10000 });
   }
 
@@ -117,8 +86,7 @@ export class ThreadsPage {
 
   /** Click the back button (ArrowLeft) to return to thread list. */
   async goBack() {
-    // The back button is rendered by ThreadView when onBack is provided
-    await this.page.locator("button", { has: this.page.locator('svg.lucide-arrow-left') }).click();
+    await this.page.getByRole("button", { name: "Back to list" }).click();
   }
 
   // ---------------------------------------------------------------------------
@@ -173,22 +141,13 @@ export class ThreadsPage {
 
   /** Clear the search by clicking the X button. */
   async clearSearch() {
-    // The clear button is next to the search input, only visible when searchQuery is set
-    const clearBtn = this.page.locator("form").locator("button").filter({ has: this.page.locator('svg.lucide-x') });
-    if (await clearBtn.isVisible()) {
-      await clearBtn.click();
-    } else {
-      // Fallback: clear input and submit empty
-      const searchInput = this.page.locator('input[placeholder*="Search"]');
-      await searchInput.fill("");
-      await searchInput.press("Enter");
-    }
+    await this.page.getByRole("button", { name: "Clear search" }).click();
   }
 
   /** Assert the search no-results message is visible. */
   async expectNoSearchResults(query: string) {
     await expect(
-      this.page.getByText(`No results found for`),
+      this.page.getByText(`No results found for “${query}”`),
     ).toBeVisible({ timeout: 10000 });
   }
 
