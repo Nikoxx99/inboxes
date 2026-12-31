@@ -38,7 +38,8 @@ vi.mock("@/contexts/preferences-context", () => ({
   }),
 }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import("@/lib/api")>()).ApiError,
   api: {
     get: vi.fn().mockResolvedValue([]),
     post: vi.fn().mockResolvedValue({ id: "draft-1" }),
