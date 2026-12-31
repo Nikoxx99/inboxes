@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useId } from "react";
+import { Fragment, useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
-import { DndContext, DragOverlay, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, horizontalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -15,6 +14,7 @@ import { useDomains } from "@/contexts/domain-context";
 import { useAppConfig } from "@/contexts/app-config-context";
 import { useNotifications } from "@/contexts/notification-context";
 import { DomainIcon } from "@/components/domain-icon";
+import { InboxSwitcher } from "@/components/inbox-switcher";
 import { nextTheme, themeLabel, ThemeIcon } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
@@ -40,176 +40,12 @@ import {
   Info,
   XCircle,
   Clock,
-  ChevronDown,
 } from "lucide-react";
 import { api } from "@/lib/api";
 
 interface CustomLabel {
   id: string;
   name: string;
-}
-
-interface OrganizationMembership {
-  id: string;
-  name: string;
-  role: string;
-  current: boolean;
-  onboarding_completed: boolean;
-}
-
-function OrganizationSwitcher({
-  organizations,
-  currentOrganizationId,
-  switching,
-  showCreate,
-  onChange,
-}: {
-  organizations: OrganizationMembership[];
-  currentOrganizationId: string;
-  switching: boolean;
-  showCreate: boolean;
-  onChange: (organizationId: string) => void;
-}) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const listboxRef = useRef<HTMLDivElement>(null);
-  const listboxId = useId();
-  const selectedIndex = Math.max(0, organizations.findIndex((organization) => organization.id === currentOrganizationId));
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    listboxRef.current?.focus();
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, [menuOpen]);
-
-  const openMenu = (index = selectedIndex) => {
-    setActiveIndex(index);
-    setMenuOpen(true);
-  };
-
-  const selectOrganization = (organizationId: string) => {
-    setMenuOpen(false);
-    triggerRef.current?.focus();
-    if (organizationId !== currentOrganizationId) onChange(organizationId);
-  };
-
-  const closeMenu = () => {
-    setMenuOpen(false);
-    triggerRef.current?.focus();
-  };
-
-  const moveActiveOption = (direction: 1 | -1) => {
-    setActiveIndex((index) => (index + direction + organizations.length) % organizations.length);
-  };
-
-  if (organizations.length <= 1 && !showCreate) return null;
-
-  return (
-    <div className="px-4 py-3 border-b space-y-1.5">
-      {organizations.length > 1 && (
-        <div ref={rootRef} className="relative block text-xs text-muted-foreground">
-          Workspace
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-label={`Workspace: ${organizations[selectedIndex]?.name ?? ""}`}
-            aria-haspopup="listbox"
-            aria-expanded={menuOpen}
-            aria-controls={menuOpen ? listboxId : undefined}
-            onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
-            onBlur={(event) => {
-              if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                if (!menuOpen) openMenu(event.key === "ArrowDown" ? selectedIndex : (selectedIndex - 1 + organizations.length) % organizations.length);
-              } else if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                if (!menuOpen) openMenu();
-              } else if (event.key === "Escape" && menuOpen) {
-                event.preventDefault();
-                closeMenu();
-              }
-            }}
-            disabled={switching}
-            className="mt-1.5 flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-background px-2.5 text-sm text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <span className="min-w-0 truncate text-left">{organizations[selectedIndex]?.name}</span>
-            <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", menuOpen && "rotate-180")} aria-hidden="true" />
-          </button>
-          {menuOpen && (
-            <div
-              ref={listboxRef}
-              id={listboxId}
-              role="listbox"
-              aria-label="Workspaces"
-              aria-activedescendant={`${listboxId}-option-${activeIndex}`}
-              tabIndex={-1}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  moveActiveOption(event.key === "ArrowDown" ? 1 : -1);
-                } else if (event.key === "Home" || event.key === "End") {
-                  event.preventDefault();
-                  setActiveIndex(event.key === "Home" ? 0 : organizations.length - 1);
-                } else if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  selectOrganization(organizations[activeIndex].id);
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  closeMenu();
-                }
-              }}
-              onBlur={(event) => {
-                // Keep the list open long enough for a pointer click on the trigger
-                // to toggle it closed; focus moving anywhere else dismisses it.
-                if (event.relatedTarget !== triggerRef.current) setMenuOpen(false);
-              }}
-              className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg"
-            >
-              {organizations.map((organization, index) => (
-                <div
-                  key={organization.id}
-                  id={`${listboxId}-option-${index}`}
-                  role="option"
-                  aria-selected={organization.id === currentOrganizationId}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => selectOrganization(organization.id)}
-                  className={cn(
-                    "flex w-full min-w-0 cursor-pointer items-center rounded-sm px-2.5 py-1.5 text-left text-sm outline-none transition-colors",
-                    index === activeIndex ? "bg-accent text-accent-foreground" : "text-popover-foreground hover:bg-accent/70 hover:text-accent-foreground",
-                  )}
-                >
-                  <span className="min-w-0 truncate">{organization.name}</span>
-                  {organization.id === currentOrganizationId && <span className="ml-auto pl-2 text-xs text-muted-foreground">Current</span>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {showCreate && (
-        <Link
-          href="/signup"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          Create workspace
-        </Link>
-      )}
-    </div>
-  );
 }
 
 const LABELS: { key: Label; label: string; icon: React.ReactNode }[] = [
@@ -238,6 +74,7 @@ function DroppableLabelButton({
   count,
   droppable = true,
   onClick,
+  onIntent,
 }: {
   labelKey: string;
   label: string;
@@ -246,6 +83,7 @@ function DroppableLabelButton({
   count: number;
   droppable?: boolean;
   onClick: () => void;
+  onIntent: () => void;
 }) {
   const { isOver, setNodeRef } = useDroppable({ id: labelKey, disabled: !droppable });
 
@@ -253,6 +91,7 @@ function DroppableLabelButton({
     <button
       ref={setNodeRef}
       onClick={onClick}
+      onPointerEnter={onIntent}
       className={cn(
         "flex items-center gap-2.5 w-full rounded-md px-3 py-1.5 text-[13px] transition-colors",
         isActive
@@ -321,18 +160,24 @@ function SortableDomainIcon({
   active,
   hasUnread,
   status,
+  workspace,
   onClick,
+  onIntent,
 }: {
   id: string;
   domain: string;
   active: boolean;
   hasUnread: boolean;
   status?: string;
+  /** Set when the inbox is outside the current workspace: it cannot be reordered. */
+  workspace?: string;
   onClick: () => void;
+  onIntent: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
     id,
     transition: null,
+    disabled: !!workspace,
   });
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -342,12 +187,13 @@ function SortableDomainIcon({
   };
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} {...(workspace ? {} : attributes)} {...listeners} onPointerEnter={onIntent}>
       <DomainIcon
         domain={domain}
         active={active}
         hasUnread={hasUnread}
         status={status}
+        workspace={workspace}
         onClick={onClick}
       />
     </div>
@@ -358,36 +204,11 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
   const router = useRouter();
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
-  const { orgId, domains, activeDomain, setActiveDomainId, unreadCounts } =
+  const { orgId, domains, activeDomain, unreadCounts, workspaces, openInbox, prefetchInbox } =
     useDomains();
   const { connected } = useNotifications();
   const { registrationEnabled } = useAppConfig();
   const qc = useQueryClient();
-
-  const { data: memberships } = useQuery({
-    queryKey: ["organizations", "memberships"],
-    queryFn: () =>
-      api.get<{ organizations: OrganizationMembership[] }>("/api/orgs/memberships"),
-    staleTime: 60 * 1000,
-  });
-  const organizations = memberships?.organizations ?? [];
-  const currentOrganizationId =
-    organizations.find((organization) => organization.current)?.id ?? "";
-  const [switchingOrganization, setSwitchingOrganization] = useState(false);
-
-  async function handleOrganizationChange(organizationId: string) {
-    if (!organizationId || organizationId === currentOrganizationId) return;
-
-    setSwitchingOrganization(true);
-    try {
-      await api.post("/api/orgs/switch", { org_id: organizationId });
-      // A full navigation resets the organization-scoped query cache and websocket.
-      window.location.href = "/d";
-    } catch {
-      setSwitchingOrganization(false);
-      toast.error("Failed to switch workspace");
-    }
-  }
 
   const { data: labelCounts } = useQuery({
     queryKey: queryKeys.domains.labelCounts(activeDomain?.id ?? ""),
@@ -445,20 +266,20 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
     return () => { if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current); };
   }, [connected]);
 
-  const [customLabels, setCustomLabels] = useState<CustomLabel[]>([]);
-
-  useEffect(() => {
-    api.get<CustomLabel[]>("/api/labels").then(setCustomLabels).catch(() => { toast.error("Failed to load labels"); });
-  }, []);
+  const { data: labelData } = useQuery({
+    queryKey: queryKeys.labels.list(orgId),
+    queryFn: () => api.get<CustomLabel[]>("/api/labels", { workspaceId: orgId }),
+    enabled: !!orgId,
+  });
+  const customLabels = labelData ?? [];
 
   // Extract label from path: /d/{domainId}/{label}/... → label is segments[3]
   const segments = pathname.split("/");
   const labelSegment = segments[3] || "inbox";
   const currentLabel = LABELS.some((f) => f.key === labelSegment) ? labelSegment : labelSegment;
 
-  function navigateToDomain(domainId: string) {
-    setActiveDomainId(domainId);
-    router.push(`/d/${domainId}/inbox`);
+  function handleOpenInbox(workspaceId: string, inboxId?: string) {
+    openInbox(workspaceId, inboxId);
     onCloseSidebar?.();
   }
 
@@ -466,6 +287,10 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
     if (!activeDomain) return;
     router.push(`/d/${activeDomain.id}/${label}`);
     onCloseSidebar?.();
+  }
+
+  function prefetchLabel(label: string) {
+    if (activeDomain) router.prefetch(`/d/${activeDomain.id}/${label}`);
   }
 
   async function handleLogout() {
@@ -501,58 +326,91 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         count={count}
         droppable={DROP_TARGETS.has(f.key)}
         onClick={() => navigateToLabel(f.key)}
+        onIntent={() => prefetchLabel(f.key)}
       />
     );
   });
+
+  // Until the workspaces load, the strip shows the inboxes of the current one.
+  const stripGroups =
+    workspaces.length > 0
+      ? workspaces.filter((w) => w.inboxes.length > 0)
+      : [{
+          id: orgId,
+          name: "",
+          inboxes: domains.map((d) => ({ id: d.id, domain: d.domain, status: d.status, unread: unreadCounts[d.id] || 0 })),
+        }];
+
+  // Icon strip with every inbox of every workspace. Each one keeps its place
+  // when the current workspace changes.
+  const renderStrip = (orientation: "vertical" | "horizontal") => {
+    const vertical = orientation === "vertical";
+    return stripGroups.map((workspace, index) => (
+      <Fragment key={workspace.id}>
+        {index > 0 && (
+          <div className={cn("bg-border shrink-0", vertical ? "w-8 h-px my-1" : "h-8 w-px")} />
+        )}
+        <DndContext
+          sensors={vertical ? reorderSensors : mobileReorderSensors}
+          collisionDetection={closestCenter}
+          modifiers={[vertical ? restrictToYAxis : restrictToXAxis]}
+          onDragEnd={handleReorderDragEnd}
+        >
+          <SortableContext
+            items={workspace.inboxes.map((inbox) => inbox.id)}
+            strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}
+          >
+            {workspace.inboxes.map((inbox) => (
+              <SortableDomainIcon
+                key={inbox.id}
+                id={inbox.id}
+                domain={inbox.domain}
+                active={activeDomain?.id === inbox.id}
+                hasUnread={inbox.unread > 0}
+                status={inbox.status}
+                workspace={workspace.id === orgId ? undefined : workspace.name}
+                onClick={() => handleOpenInbox(workspace.id, inbox.id)}
+                onIntent={() => prefetchInbox(workspace.id, inbox.id)}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+      </Fragment>
+    ));
+  };
+
+  const renderSwitcher = (className?: string) => (
+    <InboxSwitcher
+      workspaces={workspaces}
+      currentWorkspaceId={orgId}
+      activeInboxId={activeDomain?.id ?? ""}
+      activeDomain={activeDomain?.domain}
+      canCreateWorkspace={registrationEnabled}
+      onSelect={handleOpenInbox}
+      onIntent={prefetchInbox}
+      onAddInbox={() => onOpenSettings("domains")}
+      className={className}
+    />
+  );
 
   return (
     <>
       {/* ── Mobile layout ── */}
       <div className="flex flex-col h-full w-[85vw] max-w-[320px] bg-background md:hidden">
-        <OrganizationSwitcher
-          organizations={organizations}
-          currentOrganizationId={currentOrganizationId}
-          switching={switchingOrganization}
-          showCreate={registrationEnabled}
-          onChange={handleOrganizationChange}
-        />
-
-        {/* Header with close */}
-        <div className="flex items-center justify-between px-4 h-14 border-b shrink-0">
-          <h2 className="font-semibold text-sm truncate">
-            {activeDomain?.domain || "Select a domain"}
-          </h2>
+        <div className="flex items-stretch border-b shrink-0">
+          {renderSwitcher("flex-1 min-w-0 border-b-0")}
           <button
             onClick={onCloseSidebar}
-            className="p-1.5 -mr-1.5 rounded-md hover:bg-muted"
+            className="px-3 hover:bg-muted"
+            aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Domain icons — horizontal scroll with drag-to-reorder */}
+        {/* Inbox icons — horizontal scroll with drag-to-reorder */}
         <div className="flex items-center gap-2 px-4 py-3 border-b overflow-x-auto scrollbar-hide shrink-0">
-          <DndContext
-            sensors={mobileReorderSensors}
-            collisionDetection={closestCenter}
-            modifiers={[restrictToXAxis]}
-            onDragEnd={handleReorderDragEnd}
-          >
-            <SortableContext items={domains.map((d) => d.id)} strategy={horizontalListSortingStrategy}>
-              {domains.map((d) => (
-                <SortableDomainIcon
-                  key={d.id}
-                  id={d.id}
-                  domain={d.domain}
-                  active={activeDomain?.id === d.id}
-                  hasUnread={(unreadCounts[d.id] || 0) > 0}
-                  status={d.status}
-                  onClick={() => navigateToDomain(d.id)}
-                />
-              ))}
-            </SortableContext>
-            <DragOverlay dropAnimation={null} />
-          </DndContext>
+          {renderStrip("horizontal")}
           <button
             onClick={() => onOpenSettings("domains")}
             className="flex items-center justify-center h-10 w-10 rounded-full bg-muted text-muted-foreground hover:bg-green-500 hover:text-white transition-colors shrink-0"
@@ -588,6 +446,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
                   isActive={currentLabel === l.name}
                   count={labelCounts?.labels?.[l.name] || 0}
                   onClick={() => navigateToLabel(l.name)}
+                  onIntent={() => prefetchLabel(l.name)}
                 />
               ))}
             </>
@@ -630,30 +489,11 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         </div>
       </div>
 
-      {/* ── Desktop layout (unchanged) ── */}
+      {/* ── Desktop layout ── */}
       <div className="hidden md:flex h-screen">
-        {/* Left strip: domain icons */}
+        {/* Left strip: inbox icons */}
         <div className="flex flex-col items-center w-[72px] bg-muted/50 py-3 gap-2 border-r overflow-y-auto scrollbar-hide overflow-x-hidden">
-          <DndContext
-            sensors={reorderSensors}
-            collisionDetection={closestCenter}
-            modifiers={[restrictToYAxis]}
-            onDragEnd={handleReorderDragEnd}
-          >
-            <SortableContext items={domains.map((d) => d.id)} strategy={verticalListSortingStrategy}>
-              {domains.map((d) => (
-                <SortableDomainIcon
-                  key={d.id}
-                  id={d.id}
-                  domain={d.domain}
-                  active={activeDomain?.id === d.id}
-                  hasUnread={(unreadCounts[d.id] || 0) > 0}
-                  status={d.status}
-                  onClick={() => navigateToDomain(d.id)}
-                />
-              ))}
-            </SortableContext>
-          </DndContext>
+          {renderStrip("vertical")}
 
           {/* Separator */}
           <div className="w-8 h-px bg-border my-1" />
@@ -670,20 +510,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
 
         {/* Right panel: label navigation */}
         <div className="flex flex-col w-[240px] bg-background border-r">
-          <OrganizationSwitcher
-            organizations={organizations}
-            currentOrganizationId={currentOrganizationId}
-            switching={switchingOrganization}
-            showCreate={registrationEnabled}
-            onChange={handleOrganizationChange}
-          />
-
-          {/* Domain name header */}
-          <div className="h-14 flex items-center px-4 border-b">
-            <h2 className="font-semibold text-sm truncate">
-              {activeDomain?.domain || "Select a domain"}
-            </h2>
-          </div>
+          {renderSwitcher()}
 
           {/* Compose button */}
           <div className="p-3">
@@ -711,6 +538,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
                     isActive={currentLabel === l.name}
                     count={labelCounts?.labels?.[l.name] || 0}
                     onClick={() => navigateToLabel(l.name)}
+                    onIntent={() => prefetchLabel(l.name)}
                   />
                 ))}
               </>

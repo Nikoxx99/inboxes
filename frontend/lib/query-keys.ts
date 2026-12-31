@@ -37,6 +37,13 @@ export const queryKeys = {
     all: ["users"] as const,
     me: () => [...queryKeys.users.all, "me"] as const,
   },
+  workspaces: {
+    all: ["organizations"] as const,
+    list: () => [...queryKeys.workspaces.all, "memberships"] as const,
+  },
+  labels: {
+    list: (orgId: string) => ["labels", orgId] as const,
+  },
   notifications: {
     all: ["notifications"] as const,
     list: () => [...queryKeys.notifications.all, "list"] as const,

@@ -202,3 +202,22 @@ export interface WSMessage {
   domain_id?: string;
   payload?: Record<string, unknown>;
 }
+
+/** An inbox (domain) as listed by the workspace switcher. */
+export interface WorkspaceInbox {
+  id: string;
+  domain: string;
+  status: string;
+  unread: number;
+}
+
+/** A workspace the signed-in account belongs to, with its visible inboxes. */
+export interface Workspace {
+  id: string;
+  user_id: string;
+  name: string;
+  role: string;
+  current: boolean;
+  onboarding_completed: boolean;
+  inboxes: WorkspaceInbox[];
+}

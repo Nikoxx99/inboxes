@@ -52,6 +52,20 @@ func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *h
 		return
 	}
 
+	// The socket may follow another workspace of the same account.
+	if target := middleware.RequestedWorkspace(r); target != "" && target != claims.OrgID {
+		if hub.store == nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		member, err := hub.store.GetAccountMembership(r.Context(), claims.UserID, target)
+		if err != nil || member.Status != "active" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		claims.UserID, claims.OrgID, claims.Role = member.UserID, member.OrgID, member.Role
+	}
+
 	// Per-call upgrader that validates WebSocket origin against configured app URL
 	allowedHost := ""
 	if parsed, err := url.Parse(appURL); err == nil {

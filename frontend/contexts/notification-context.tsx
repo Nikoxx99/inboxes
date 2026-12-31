@@ -11,6 +11,7 @@ import {
 } from "react";
 import { api, ApiError } from "@/lib/api";
 import { queryClient } from "@/lib/query-client";
+import { getWorkspaceId } from "@/lib/workspace";
 import type { WSMessage } from "@/lib/types";
 
 // In local dev, NEXT_PUBLIC_WS_URL points to backend (ws://localhost:8080).
@@ -30,6 +31,8 @@ interface NotificationContextType {
   connected: boolean;
   subscribe: (event: string, handler: EventHandler) => () => void;
   setLastEventId: (id: number) => void;
+  /** Replaces the socket with one that follows the current workspace. */
+  reconnect: () => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
@@ -84,7 +87,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!url) return; // No URL available yet (SSR)
 
     const isReconnect = hadConnectionRef.current;
-    const ws = new WebSocket(`${url}/api/ws`);
+    const workspaceId = getWorkspaceId();
+    const ws = new WebSocket(`${url}/api/ws${workspaceId ? `?workspace_id=${workspaceId}` : ""}`);
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -130,6 +134,20 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     };
   }, [connect]);
 
+  const reconnect = useCallback(() => {
+    if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+    const previous = wsRef.current;
+    if (previous) {
+      // Detached first: late events and the retry belong to the old workspace.
+      previous.onopen = previous.onmessage = previous.onclose = previous.onerror = null;
+      previous.close();
+      wsRef.current = null;
+    }
+    lastEventIdRef.current = 0;
+    reconnectAttemptRef.current = 0;
+    connect();
+  }, [connect]);
+
   const subscribe = useCallback((event: string, handler: EventHandler) => {
     if (!handlersRef.current.has(event)) {
       handlersRef.current.set(event, new Set());
@@ -148,7 +166,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <NotificationContext.Provider value={{ connected, subscribe, setLastEventId }}>
+    <NotificationContext.Provider value={{ connected, subscribe, setLastEventId, reconnect }}>
       {children}
     </NotificationContext.Provider>
   );

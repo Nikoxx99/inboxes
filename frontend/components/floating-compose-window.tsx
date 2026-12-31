@@ -101,7 +101,14 @@ interface MyAlias {
 export function FloatingComposeWindow() {
   const { composeState, composeData, minimizeCompose, restoreCompose, closeCompose, registerFlush, openDraft } =
     useEmailWindow();
-  const { activeDomain } = useDomains();
+  const { activeDomain: currentDomain } = useDomains();
+  // The message keeps the inbox it was opened in while the user looks at others.
+  const openedInRef = useRef<{ data: typeof composeData; domain: typeof currentDomain } | null>(null);
+  if (composeState === "closed") openedInRef.current = null;
+  else if (openedInRef.current?.data !== composeData || !openedInRef.current?.domain) {
+    openedInRef.current = { data: composeData, domain: currentDomain };
+  }
+  const activeDomain = openedInRef.current?.domain ?? currentDomain;
   const { stripTrackingParams, warnNoSubject } = usePreferences();
   const qc = useQueryClient();
 

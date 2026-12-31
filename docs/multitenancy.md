@@ -31,16 +31,22 @@ invitation.
 
 ## Switch workspaces
 
-The sidebar selector lists active memberships for the signed-in account, oldest
-workspace first. Login also asks the user to choose a workspace when the account
-has more than one active membership. Switching issues a new tenant-scoped
-session, then reloads the app so cached data and the WebSocket reconnect under
-the selected tenant.
+The sidebar lists every inbox of every active membership, grouped by workspace,
+oldest workspace first. Opening an inbox of another workspace switches both at
+once, without reloading the app. Login also asks the user to choose a workspace
+when the account has more than one active membership.
 
-The backend validates the account-to-membership relationship before issuing a
-session and validates the `(user_id, org_id)` pair on protected requests. A
-membership in one workspace does not authorize access to another workspace's
-data.
+Each browser tab names its workspace in the `X-Workspace-ID` request header, so
+two tabs can work in different workspaces. Plain links and the WebSocket cannot
+send headers and use the `workspace_id` query parameter instead. Without either
+one, the request runs in the workspace of the session cookie. A switch also
+renews that cookie, which decides where new tabs open.
+
+The backend resolves the requested workspace against the memberships of the
+signed-in account on every request, and takes the user id and role from that
+membership. A missing, disabled, or foreign membership gets a 403 with the code
+`workspace_unavailable`. A membership in one workspace does not authorize access
+to another workspace's data.
 
 ## Existing installations
 

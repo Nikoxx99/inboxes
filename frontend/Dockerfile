@@ -1,11 +1,11 @@
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
-RUN npm run build
+RUN --mount=type=cache,target=/app/.next/cache npm run build
 
-FROM node:20-alpine
+FROM node:24-alpine
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 RUN apk add --no-cache curl
 WORKDIR /app

@@ -329,10 +329,36 @@ func (s *PgStore) ListAccountUserIDs(ctx context.Context, userID string) ([]stri
 	return userIDs, rows.Err()
 }
 
+// ListAccountMemberships returns every workspace of the account behind userID,
+// each with its visible inboxes and their unread counts. The counts follow the
+// same rules as GetUnreadCounts, applied to the role held in each workspace.
 func (s *PgStore) ListAccountMemberships(ctx context.Context, userID string) ([]map[string]any, error) {
 	rows, err := s.q.Query(ctx,
-		`SELECT org.id, org.name, member.role::text AS role,
-		        (member.id = current.id) AS current, org.onboarding_completed
+		`SELECT org.id, member.id AS user_id, org.name, member.role::text AS role,
+		        (member.id = current.id) AS current, org.onboarding_completed,
+		        COALESCE((
+		          SELECT json_agg(json_build_object(
+		                   'id', d.id, 'domain', d.domain, 'status', d.status,
+		                   'unread', COALESCE(counts.unread, 0)
+		                 ) ORDER BY d.display_order, d.created_at)
+		          FROM domains d
+		          LEFT JOIN (
+		            SELECT t.domain_id, SUM(t.unread_count) AS unread
+		            FROM threads t
+		            JOIN thread_labels tl ON tl.thread_id = t.id AND tl.label = 'inbox'
+		            WHERE t.org_id = org.id AND t.unread_count > 0 AND t.deleted_at IS NULL
+		              AND (t.snoozed_until IS NULL OR t.snoozed_until <= now())
+		              AND NOT EXISTS (SELECT 1 FROM thread_labels tex
+		                              WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))
+		              AND (member.role = 'admin' OR EXISTS (
+		                SELECT 1 FROM thread_labels al
+		                JOIN aliases a ON al.label = 'alias:' || a.address
+		                JOIN alias_users au ON au.alias_id = a.id AND au.user_id = member.id
+		                WHERE al.thread_id = t.id))
+		            GROUP BY t.domain_id
+		          ) counts ON counts.domain_id = d.id
+		          WHERE d.org_id = org.id AND d.hidden = false
+		        ), '[]'::json) AS inboxes
 		FROM users current
 		JOIN users member ON member.account_id = current.account_id
 		JOIN orgs org ON org.id = member.org_id

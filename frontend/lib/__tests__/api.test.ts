@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { api, ApiError, uploadFile } from "../api";
+import { api, apiUrl, ApiError, uploadFile } from "../api";
+import { getWorkspaceId, setWorkspaceId } from "../workspace";
 
 const originalFetch = globalThis.fetch;
 
@@ -201,5 +202,41 @@ describe("uploadFile", () => {
     });
     const result = await uploadFile("/upload", new FormData());
     expect(result).toEqual({ url: "/uploads/test.txt" });
+  });
+});
+
+describe("workspace targeting", () => {
+  afterEach(() => setWorkspaceId(""));
+
+  const sentHeaders = () =>
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mock.lastCall![1].headers as Record<string, string>;
+
+  it("names the workspace of the tab in requests and links", async () => {
+    globalThis.fetch = mockFetch({ json: {} });
+    await api.get("/api/threads");
+    expect(sentHeaders()).not.toHaveProperty("X-Workspace-ID");
+    expect(apiUrl("/api/attachments/a1")).toBe("/api/attachments/a1");
+
+    setWorkspaceId("org-1");
+    await api.get("/api/threads");
+    expect(sentHeaders()["X-Workspace-ID"]).toBe("org-1");
+    expect(apiUrl("/api/attachments/a1")).toBe("/api/attachments/a1?workspace_id=org-1");
+  });
+
+  it("lets one request read another workspace", async () => {
+    globalThis.fetch = mockFetch({ json: {} });
+    setWorkspaceId("org-1");
+    await api.get("/api/threads", { workspaceId: "org-2" });
+    expect(sentHeaders()["X-Workspace-ID"]).toBe("org-2");
+    expect(getWorkspaceId()).toBe("org-1");
+  });
+
+  it("drops the workspace when a new session starts", async () => {
+    globalThis.fetch = mockFetch({ json: {} });
+    for (const path of ["/api/auth/login", "/api/orgs"]) {
+      setWorkspaceId("org-1");
+      await api.post(path, {});
+      expect(getWorkspaceId()).toBe("");
+    }
   });
 });

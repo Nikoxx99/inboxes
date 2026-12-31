@@ -2,6 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  experimental: {
+    // Mail routes are client pages with no server data, so a visited route can
+    // be reopened without asking the server again.
+    staleTimes: { dynamic: 300 },
+  },
   async rewrites() {
     // In Docker: defaults to http://backend:8080 (compose service name).
     // In local dev: set BACKEND_URL=http://localhost:8080.
