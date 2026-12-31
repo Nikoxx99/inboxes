@@ -31,7 +31,7 @@ export function BillingBanner() {
 
   let message: React.ReactNode = null;
   let action = "Update payment";
-  let tone = "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-500/30";
+  let tone = "bg-warning/15 text-warning border-line";
 
   if (data.plan === "past_due") {
     const days = daysLeft(data.plan_expires_at);
@@ -48,7 +48,7 @@ export function BillingBanner() {
         : "Subscription cancelled.";
   } else if (data.read_only) {
     action = "Reactivate";
-    tone = "bg-destructive/10 text-destructive border-destructive/30";
+    tone = "bg-plate-2 text-destructive border-destructive/30";
     message =
       "Your plan expired. This workspace is read-only: you can read mail, but you cannot send or change it.";
   } else {
@@ -58,13 +58,13 @@ export function BillingBanner() {
   return (
     <div
       role="alert"
-      className={`flex print:hidden items-center justify-center gap-2 border-b px-4 py-1.5 text-sm ${tone}`}
+      className={`flex print:hidden items-center gap-3 border-b px-4 py-2 text-[13px] ${tone}`}
     >
       <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{message}</span>
       <Link
         href="/billing"
-        className="font-medium underline underline-offset-4 shrink-0"
+        className="shrink-0 font-bold underline underline-offset-4"
       >
         {action}
       </Link>

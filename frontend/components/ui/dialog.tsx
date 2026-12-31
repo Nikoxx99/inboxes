@@ -86,7 +86,7 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
 
   return (
     <div className="fixed inset-0 z-50" ref={containerRef}>
-      <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
+      <div className="fixed inset-0 bg-background/80" data-slot="dialog-overlay" aria-hidden="true" />
       <div
         className="fixed inset-0 flex items-center justify-center p-4"
         onClick={() => onOpenChange(false)}
@@ -103,10 +103,11 @@ const DialogContent = React.forwardRef<
 >(({ className, children, onClose, ...props }, ref) => (
   <div
     ref={ref}
+    data-slot="dialog-content"
     role="dialog"
     aria-modal="true"
     className={cn(
-      "relative z-50 w-full max-w-lg rounded-lg border bg-background p-6 shadow-lg",
+      "relative z-50 w-full max-w-lg bg-card p-6 ",
       className
     )}
     onClick={(e) => e.stopPropagation()}
@@ -117,7 +118,7 @@ const DialogContent = React.forwardRef<
       <button
         onClick={onClose}
         aria-label="Close dialog"
-        className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100"
+        className="absolute right-4 top-4 p-1 text-muted-foreground transition-colors hover:text-foreground"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -147,8 +148,8 @@ function DialogTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
+      data-slot="dialog-title"
       className={cn(
-        "text-lg font-semibold leading-none tracking-tight",
         className
       )}
       {...props}

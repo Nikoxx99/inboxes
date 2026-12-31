@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useEmailWindow } from "@/contexts/email-window-context";
+import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { CalendarClock, FileText, Trash2 } from "lucide-react";
 import { formatRelativeTime } from "@/lib/utils";
@@ -112,16 +113,14 @@ export default function DraftsPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="h-14 flex items-center px-4 border-b shrink-0">
-        <h1 className="font-semibold text-sm">Drafts</h1>
+      <div className="flex h-14 shrink-0 items-center border-b pl-14 pr-4 md:pl-4">
+        <h1 className="title text-xl">Drafts</h1>
       </div>
       <div className="flex-1 overflow-y-auto">
         {drafts.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-            No drafts
-          </div>
+          <EmptyState>No drafts</EmptyState>
         ) : (
-          <div className="divide-y">
+          <div className="divide-y divide-line border-b">
             {drafts.map((draft, i) => (
               <div
                 key={draft.id}
@@ -129,19 +128,17 @@ export default function DraftsPage() {
                 tabIndex={0}
                 onClick={() => openDraft(draft)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openDraft(draft); }}
-                className={cn(
-                  "flex items-center gap-3 w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors cursor-pointer",
-                  i === focusedIndex && "ring-1 ring-inset ring-primary/30"
-                )}
+                data-focused={i === focusedIndex || undefined}
+                className="mail-row flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-plate focus-visible:-outline-offset-2"
               >
                 <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium truncate">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="max-w-full truncate text-sm font-bold">
                       {draft.subject || "(no subject)"}
                     </span>
                     {draft.scheduled_send_at && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[11px] shrink-0">
+                      <span className="inline-flex items-center gap-1 bg-plate-2 px-2 py-0.5 text-[11px] lowercase shrink-0">
                         <CalendarClock className="h-3 w-3" />
                         {new Date(draft.scheduled_send_at).toLocaleString(undefined, {
                           weekday: "short",
@@ -155,13 +152,13 @@ export default function DraftsPage() {
                     To: {(draft.to_addresses || []).join(", ") || "(no recipients)"}
                   </p>
                 </div>
-                <span className="text-xs text-muted-foreground shrink-0">
+                <span className={cn("shrink-0 text-xs text-muted-foreground", draft.scheduled_send_at && "hidden sm:inline")}>
                   {formatRelativeTime(draft.updated_at)}
                 </span>
                 {draft.scheduled_send_at && (
                   <button
                     onClick={(e) => handleCancelSchedule(draft.id, e)}
-                    className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0"
+                    className="text-xs lowercase text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0"
                     title="Cancel the scheduled send"
                   >
                     Cancel schedule
@@ -169,10 +166,10 @@ export default function DraftsPage() {
                 )}
                 <button
                   onClick={(e) => handleDelete(draft.id, e)}
-                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-destructive shrink-0"
+                  className="p-2 hover:bg-line text-muted-foreground hover:text-destructive shrink-0"
                   title="Delete draft"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}

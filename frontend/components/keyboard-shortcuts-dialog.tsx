@@ -40,22 +40,22 @@ export function KeyboardShortcutsDialog({ open, onOpenChange }: KeyboardShortcut
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" onClose={() => onOpenChange(false)}>
-        <h2 className="text-lg font-semibold mb-4">Keyboard Shortcuts</h2>
+        <h2 className="title mb-5 text-2xl leading-tight">Keyboard Shortcuts</h2>
         <div className="space-y-5 max-h-[60vh] overflow-y-auto">
           {SHORTCUTS.map((section) => (
             <div key={section.section}>
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+              <h3 className="title mb-2 text-base leading-tight text-muted-foreground">
                 {section.section}
               </h3>
               <div className="space-y-1.5">
                 {section.items.map((item) => (
-                  <div key={item.description} className="flex items-center justify-between text-sm">
+                  <div key={item.description} className="flex items-center justify-between gap-4 text-[13px]">
                     <span>{item.description}</span>
                     <div className="flex items-center gap-1">
                       {item.keys.map((key) => (
                         <kbd
                           key={key}
-                          className="px-1.5 py-0.5 bg-muted border rounded text-xs font-mono"
+                          className="min-w-6 bg-line px-1.5 py-0.5 text-center text-xs"
                         >
                           {key}
                         </kbd>

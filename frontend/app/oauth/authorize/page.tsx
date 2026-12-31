@@ -17,17 +17,16 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
+import { AuthShell } from "@/components/auth-shell";
 import { Spinner } from "@/components/ui/spinner";
 
 export default function AuthorizePage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="w-full max-w-md">
-        <Suspense>
-          <AuthorizeCard />
-        </Suspense>
-      </div>
-    </div>
+    <AuthShell>
+      <Suspense>
+        <AuthorizeCard />
+      </Suspense>
+    </AuthShell>
   );
 }
 
@@ -139,18 +138,18 @@ function AuthorizeCard() {
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {!paramsValid ? (
-          <div role="alert" className="text-destructive bg-destructive/10 p-3 rounded-md">
+          <div role="alert" className="notice p-3 text-destructive">
             This authorization link is invalid or incomplete. Close this page and
             retry from your MCP client.
           </div>
         ) : (
           <>
-            <div className="rounded-md border p-3 text-xs">
+            <div className="bg-plate p-3 text-xs">
               <span className="text-muted-foreground">Sends the connection code to</span>
               <div className="mt-1 font-mono break-all">{redirectHost}</div>
             </div>
             {!redirectIsLoopback && (
-              <div role="alert" className="text-destructive bg-destructive/10 p-3 rounded-md">
+              <div role="alert" className="notice p-3 text-destructive">
                 Warning: this sends your connection code to a remote site, not a
                 program on your computer. A real CLI uses a local address like
                 127.0.0.1. Approve only if you started this connection yourself.
@@ -177,7 +176,7 @@ function AuthorizeCard() {
           </>
         )}
         {error && (
-          <div role="alert" className="text-destructive bg-destructive/10 p-3 rounded-md">
+          <div role="alert" className="notice p-3 text-destructive">
             {error}
           </div>
         )}

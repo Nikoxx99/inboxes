@@ -92,18 +92,18 @@ function DroppableLabelButton({
       ref={setNodeRef}
       onClick={onClick}
       onPointerEnter={onIntent}
+      aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 w-full rounded-md px-3 py-1.5 text-[13px] transition-colors",
-        isActive
-          ? "bg-accent/80 text-accent-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-        isOver && "bg-primary/10 ring-2 ring-primary/30"
+        "folder flex h-10 w-full items-center gap-3 px-3 text-sm transition-colors duration-150 md:h-8 md:text-[13px]",
+        !isActive && "text-muted-foreground hover:bg-plate-2 hover:text-foreground",
+        !isActive && count > 0 && "text-foreground",
+        isOver && "bg-plate-2 text-foreground outline outline-2 -outline-offset-2 outline-ink"
       )}
     >
       {icon}
       <span className="flex-1 text-left">{label}</span>
       {count > 0 && (
-        <span className="text-xs bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
+        <span className="text-xs font-bold tabular-nums">
           {count}
         </span>
       )}
@@ -125,18 +125,18 @@ function OfflineBanner({ className }: { className?: string }) {
   }, [showInfo]);
 
   return (
-    <div ref={ref} className={cn("relative mx-2 flex items-center gap-2 rounded-md bg-yellow-100 dark:bg-yellow-900/30 px-3 py-1.5 text-xs text-yellow-800 dark:text-yellow-300 shrink-0", className)}>
+    <div ref={ref} className={cn("relative mx-2 flex items-center gap-2 border-l-2 border-warning bg-plate-2 px-3 py-1.5 text-xs text-warning shrink-0", className)}>
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span className="flex-1">Offline</span>
       <button
         onClick={() => setShowInfo((v) => !v)}
-        className="h-4 w-4 rounded-full bg-yellow-300/60 dark:bg-yellow-700/60 flex items-center justify-center hover:bg-yellow-400/60 dark:hover:bg-yellow-600/60 transition-colors"
+        className="flex h-5 w-5 items-center justify-center hover:text-foreground"
         aria-label="More info"
       >
         <Info className="h-3 w-3" />
       </button>
       {showInfo && (
-        <div className="absolute bottom-full right-0 mb-1.5 w-56 rounded-md border bg-card p-2.5 text-xs text-card-foreground shadow-lg z-10">
+        <div className="absolute bottom-full right-0 mb-1.5 w-56 border bg-card p-2.5 text-xs text-card-foreground z-10">
           Connection to the server has been lost. If you&apos;re running locally, make sure the backend is still running.
         </div>
       )}
@@ -348,7 +348,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
     return stripGroups.map((workspace, index) => (
       <Fragment key={workspace.id}>
         {index > 0 && (
-          <div className={cn("bg-border shrink-0", vertical ? "w-8 h-px my-1" : "h-8 w-px")} />
+          <div className={cn("bg-border shrink-0", vertical ? "w-11 h-px my-1.5" : "h-8 w-px mx-1")} />
         )}
         <DndContext
           sensors={vertical ? reorderSensors : mobileReorderSensors}
@@ -401,7 +401,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           {renderSwitcher("flex-1 min-w-0 border-b-0")}
           <button
             onClick={onCloseSidebar}
-            className="px-3 hover:bg-muted"
+            className="px-4 text-muted-foreground hover:text-foreground"
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
@@ -413,7 +413,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           {renderStrip("horizontal")}
           <button
             onClick={() => onOpenSettings("domains")}
-            className="flex items-center justify-center h-10 w-10 rounded-full bg-muted text-muted-foreground hover:bg-green-500 hover:text-white transition-colors shrink-0"
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
           >
             <Plus className="h-4 w-4" />
@@ -424,7 +424,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         <div className="p-3 shrink-0">
           <button
             onClick={() => { onCompose(); onCloseSidebar?.(); }}
-            className="flex items-center gap-2 w-full rounded-md bg-primary text-primary-foreground px-3 py-2.5 text-sm font-medium hover:bg-primary/90 transition-colors"
+            className="stamp flex h-12 w-full items-center justify-center gap-2.5 text-base"
           >
             <PenSquare className="h-4 w-4" />
             Compose
@@ -460,28 +460,28 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         <div className="border-t p-2 shrink-0 space-y-px">
           <button
             onClick={() => setTheme(nextTheme(theme))}
-            className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
             <ThemeIcon theme={theme} className="h-4 w-4" />
             {themeLabel(theme)}
           </button>
           <button
             onClick={() => { window.dispatchEvent(new CustomEvent("open-shortcuts-dialog")); onCloseSidebar?.(); }}
-            className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
             <Keyboard className="h-4 w-4" />
             Keyboard shortcuts
           </button>
           <button
             onClick={() => onOpenSettings()}
-            className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
             <Settings className="h-4 w-4" />
             Settings
           </button>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-destructive transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-destructive transition-colors"
           >
             <LogOut className="h-4 w-4" />
             Log out
@@ -492,16 +492,16 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
       {/* ── Desktop layout ── */}
       <div className="hidden md:flex h-screen">
         {/* Left strip: inbox icons */}
-        <div className="flex flex-col items-center w-[72px] bg-muted/50 py-3 gap-2 border-r overflow-y-auto scrollbar-hide overflow-x-hidden">
+        <div className="flex flex-col items-center w-[72px] bg-background py-3 gap-2 border-r overflow-y-auto scrollbar-hide overflow-x-hidden">
           {renderStrip("vertical")}
 
           {/* Separator */}
-          <div className="w-8 h-px bg-border my-1" />
+          <div className="w-11 h-px bg-border my-1.5" />
 
           {/* Add domain */}
           <button
             onClick={() => onOpenSettings("domains")}
-            className="flex items-center justify-center h-12 w-12 rounded-[24px] hover:rounded-2xl bg-muted text-muted-foreground hover:bg-green-500 hover:text-white transition-all duration-200"
+            className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
           >
             <Plus className="h-5 w-5" />
@@ -516,7 +516,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           <div className="p-3">
             <button
               onClick={onCompose}
-              className="flex items-center gap-2 w-full rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-sm font-medium hover:bg-primary/90 transition-colors"
+              className="stamp flex h-10 w-full items-center justify-center gap-2.5 text-sm transition-transform active:translate-y-px"
             >
               <PenSquare className="h-4 w-4" />
               Compose

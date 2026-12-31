@@ -1,5 +1,14 @@
 import type { Config } from "tailwindcss";
 
+// The palette lives in app/blood.css as plain colors, so opacity modifiers
+// such as bg-muted/50 are mixed here.
+function token(name: string) {
+  return (({ opacityValue }: { opacityValue?: string }) =>
+    opacityValue === undefined || opacityValue.startsWith("var(")
+      ? `var(--${name})`
+      : `color-mix(in srgb, var(--${name}) calc(${opacityValue} * 100%), transparent)`) as unknown as string;
+}
+
 const config: Config = {
   darkMode: "class",
   content: [
@@ -9,47 +18,38 @@ const config: Config = {
     "./lib/**/*.{ts,tsx}",
   ],
   theme: {
+    // Flat plates: no rounded corners and no shadows. "full" is for spinners.
+    borderRadius: { none: "0", full: "9999px" },
+    boxShadow: { none: "none" },
     extend: {
+      fontFamily: {
+        sans: ["var(--font-ui)"],
+        mono: ["var(--font-ui)"],
+        cond: ["var(--font-cond)"],
+        poster: ["var(--font-poster)"],
+        mail: ["var(--font-mail)"],
+      },
       colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
+        border: token("border"),
+        input: token("input"),
+        ring: token("ring"),
+        background: token("background"),
+        foreground: token("foreground"),
+        ink: { DEFAULT: token("ink"), text: token("ink-text"), letter: token("ink-letter") },
+        plate: { DEFAULT: token("plate"), 2: token("plate-2") },
+        line: token("line"),
+        success: token("success"),
+        warning: token("warning"),
+        primary: { DEFAULT: token("primary"), foreground: token("primary-foreground") },
+        secondary: { DEFAULT: token("secondary"), foreground: token("secondary-foreground") },
+        destructive: { DEFAULT: token("destructive"), foreground: token("destructive-foreground") },
+        muted: { DEFAULT: token("muted"), foreground: token("muted-foreground") },
+        accent: { DEFAULT: token("accent"), foreground: token("accent-foreground") },
+        popover: { DEFAULT: token("popover"), foreground: token("popover-foreground") },
+        card: { DEFAULT: token("card"), foreground: token("card-foreground") },
       },
-      borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
+      // Ink used as text needs more contrast than ink used as a plate.
+      textColor: { primary: { DEFAULT: token("ink-text"), foreground: token("primary-foreground") } },
     },
   },
   plugins: [],

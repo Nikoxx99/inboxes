@@ -12,7 +12,7 @@ import { Page, expect } from "@playwright/test";
  *   - To label / RecipientInput: label "To", inner input[role="combobox"]
  *   - Cc Bcc toggle: button with text "Cc Bcc"
  *   - Cc/Bcc fields appear after toggle
- *   - Subject label "Subj", inner <input> with placeholder "Subject"
+ *   - Subject <input> labelled "Subject", with the same placeholder
  *   - TipTap editor: div.ProseMirror[contenteditable="true"]
  *   - Send button: button with text "Send"
  *   - Minimized bar: fixed div with "New Message" text at bottom-right
@@ -120,7 +120,7 @@ export class ComposePage {
 
   /** Assert Subject label row is visible. */
   async expectSubjectVisible() {
-    await expect(this.dialog.locator("label", { hasText: "Subj" })).toBeVisible();
+    await expect(this.dialog.getByLabel("Subject")).toBeVisible();
   }
 
   /** Assert the TipTap editor is visible. */

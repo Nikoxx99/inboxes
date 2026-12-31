@@ -24,6 +24,11 @@ interface ThreadListProps {
   resolveLabel?: (thread: Thread) => Label;
 }
 
+/** A drop of ink before the sender of unread mail. */
+function UnreadMark() {
+  return <span className="mr-2 inline-block h-2 w-2 shrink-0 self-center bg-ink align-middle" aria-hidden="true" />;
+}
+
 function ThreadRow({
   thread,
   index,
@@ -38,6 +43,7 @@ function ThreadRow({
   onAction,
   onThreadClick,
   resolveLabel,
+  compact,
 }: {
   thread: Thread;
   index: number;
@@ -52,6 +58,7 @@ function ThreadRow({
   onAction: (id: string, action: string) => void;
   onThreadClick?: (threadId: string) => void;
   resolveLabel?: (thread: Thread) => Label;
+  compact: boolean;
 }) {
   const router = useRouter();
   const effectiveLabel = resolveLabel ? resolveLabel(thread) : label;
@@ -90,14 +97,16 @@ function ThreadRow({
           onThreadClick ? onThreadClick(thread.id) : router.push(`/d/${domainId}/${label}/${thread.id}`);
         }
       }}
+      data-active={isActive || undefined}
+      data-selected={isSelected || undefined}
+      data-focused={(isFocused && !isActive && !isSelected) || undefined}
       className={cn(
-        "group grid grid-cols-[14px_16px_1fr_auto] md:grid-cols-[14px_16px_200px_1fr_100px] items-center gap-1.5 w-full text-left px-3 h-14 md:h-10 transition-colors cursor-pointer select-none overflow-hidden",
+        "mail-row group grid h-16 w-full cursor-pointer select-none grid-cols-[16px_18px_1fr_auto] items-center gap-2 overflow-hidden px-4 text-left focus-visible:-outline-offset-2",
+        // Columns across the full page, two lines beside an open thread.
+        !compact && "md:h-11 md:grid-cols-[16px_18px_minmax(140px,220px)_1fr_104px]",
         isDragging && "opacity-50",
-        isActive && "bg-accent",
-        isSelected && !isActive && "bg-accent/60",
-        isUnread && !isSelected && !isActive && "bg-blue-50/50 dark:bg-accent/60",
-        isFocused && !isSelected && !isActive && "ring-1 ring-inset ring-primary/30",
-        !isActive && !isSelected && !isUnread && "hover:bg-muted/50 text-muted-foreground dark:text-muted-foreground"
+        !isUnread && "text-muted-foreground",
+        !isActive && !isSelected && "hover:bg-plate"
       )}
     >
       {/* Checkbox — expanded click radius via label pseudo-element */}
@@ -115,7 +124,7 @@ function ThreadRow({
               : onToggleSelect(thread.id)
           }
           onChange={() => {}}
-          className="h-3.5 w-3.5 rounded border-muted-foreground/40 cursor-pointer accent-primary"
+          className="h-4 w-4 cursor-pointer"
         />
       </label>
 
@@ -131,18 +140,19 @@ function ThreadRow({
       >
         <Star
           className={cn(
-            "h-3.5 w-3.5",
+            "h-4 w-4",
             hasLabel(thread, "starred")
-              ? "text-yellow-500 fill-yellow-500"
-              : "text-muted-foreground/30 hover:text-yellow-500"
+              ? "text-ink-text fill-ink-text"
+              : "text-input/60 hover:text-ink-text"
           )}
         />
       </button>
 
       {/* Mobile: two-line layout */}
-      <div className="min-w-0 md:hidden flex flex-col justify-center gap-0.5">
-        <div className="flex items-baseline min-w-0">
-          <span className={cn("text-sm truncate", isUnread ? "font-semibold text-foreground" : "font-normal text-foreground dark:text-muted-foreground")}>
+      <div className={cn("flex min-w-0 flex-col justify-center gap-1", !compact && "md:hidden")}>
+        <div className="flex min-w-0 items-baseline">
+          {isUnread && <UnreadMark />}
+          <span className={cn("text-sm truncate", isUnread ? "font-bold text-foreground" : "font-normal")}>
             {label === "sent" && <span className="text-muted-foreground font-normal">To </span>}
             {displayName}
           </span>
@@ -154,10 +164,10 @@ function ThreadRow({
         </div>
         <div className="text-xs truncate">
           {hasLabel(thread, "muted") && <BellOff className="inline h-3 w-3 text-muted-foreground/50 mr-1" />}
-          <span className={isUnread ? "font-medium text-foreground" : "text-muted-foreground dark:text-muted-foreground/80"}>{thread.subject}</span>
+          <span className={isUnread ? "font-medium text-foreground" : "text-foreground/85"}>{thread.subject}</span>
           {thread.snippet && (
-            <span className="text-muted-foreground/80">
-              {" - "}{cleanSnippet(thread.snippet)}
+            <span className="text-muted-foreground">
+              {"  "}{cleanSnippet(thread.snippet)}
             </span>
           )}
         </div>
@@ -166,10 +176,12 @@ function ThreadRow({
       {/* Desktop: Sender / Recipient */}
       <span
         className={cn(
-          "hidden md:inline text-sm truncate",
-          isUnread ? "font-semibold text-foreground" : "font-normal dark:text-muted-foreground"
+          "hidden truncate text-[13px]",
+          !compact && "md:inline",
+          isUnread ? "font-bold text-foreground" : "font-normal"
         )}
       >
+        {isUnread && <UnreadMark />}
         {label === "sent" && <span className="text-muted-foreground font-normal">To </span>}
         {displayName}
         {thread.message_count > 1 && (
@@ -180,12 +192,12 @@ function ThreadRow({
       </span>
 
       {/* Desktop: Subject — snippet */}
-      <div className="hidden md:block min-w-0 text-sm truncate">
+      <div className={cn("hidden min-w-0 truncate text-[13px]", !compact && "md:block")}>
         {hasLabel(thread, "muted") && <BellOff className="inline h-3 w-3 text-muted-foreground/50 mr-1" />}
-        <span className={isUnread ? "font-semibold text-foreground" : "dark:text-muted-foreground"}>{thread.subject}</span>
+        <span className={isUnread ? "font-bold text-foreground" : "text-foreground/85"}>{thread.subject}</span>
         {thread.snippet && (
-          <span className="text-muted-foreground/70">
-            {" - "}{cleanSnippet(thread.snippet)}
+          <span className="text-muted-foreground">
+            {"  "}{cleanSnippet(thread.snippet)}
           </span>
         )}
       </div>
@@ -193,9 +205,9 @@ function ThreadRow({
       {/* Time / Hover actions */}
       <div className="flex items-center justify-end">
         {/* Time — always visible on mobile, hidden on desktop hover */}
-        <span className="text-xs text-muted-foreground md:group-hover:hidden whitespace-nowrap">
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground md:group-hover:hidden">
           {resolveLabel && (
-            <span className="text-[10px] text-muted-foreground/80 mr-1.5 capitalize">
+            <span className="mr-1.5 text-[11px] lowercase text-ink-text">
               {effectiveLabel}
             </span>
           )}
@@ -213,9 +225,9 @@ function ThreadRow({
                 onAction(thread.id, "dismiss");
               }}
               onPointerDown={(e) => e.stopPropagation()}
-              className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+              className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-4 w-4" />
             </button>
           )}
           {effectiveLabel !== "archive" && (
@@ -227,9 +239,9 @@ function ThreadRow({
                 onAction(thread.id, "archive");
               }}
               onPointerDown={(e) => e.stopPropagation()}
-              className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+              className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
             >
-              <Archive className="h-3.5 w-3.5" />
+              <Archive className="h-4 w-4" />
             </button>
           )}
           {effectiveLabel !== "trash" && (
@@ -241,9 +253,9 @@ function ThreadRow({
                 onAction(thread.id, "trash");
               }}
               onPointerDown={(e) => e.stopPropagation()}
-              className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+              className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </button>
           )}
           <button
@@ -254,12 +266,12 @@ function ThreadRow({
               onAction(thread.id, isUnread ? "read" : "unread");
             }}
             onPointerDown={(e) => e.stopPropagation()}
-            className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+            className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
           >
             {isUnread ? (
-              <MailOpen className="h-3.5 w-3.5" />
+              <MailOpen className="h-4 w-4" />
             ) : (
-              <Mail className="h-3.5 w-3.5" />
+              <Mail className="h-4 w-4" />
             )}
           </button>
         </div>
@@ -288,7 +300,7 @@ export function ThreadList({
   }
 
   return (
-    <div className="divide-y" role="list" aria-label="Email threads">
+    <div className="divide-y divide-line border-b" role="list" aria-label="Email threads">
       {threads.map((thread, index) => (
         <ThreadRow
           key={thread.id}
@@ -305,6 +317,7 @@ export function ThreadList({
           onAction={onAction}
           onThreadClick={onThreadClick}
           resolveLabel={resolveLabel}
+          compact={!!selectedId}
         />
       ))}
     </div>

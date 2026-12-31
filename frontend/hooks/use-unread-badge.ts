@@ -4,8 +4,8 @@ import { useEffect, useRef } from "react";
 import { useDomains } from "@/contexts/domain-context";
 
 const BASE_TITLE = "Inboxes.net";
-const BADGE_SIZE = 5;
-const BADGE_COLOR = "#ef4444";
+const BADGE_SIZE = 6;
+const BADGE_COLOR = "#f2f2f2";
 
 // The original icon. Kept outside the hook because the link points to the
 // badged copy from the first draw on, and every inbox mounts the hook again.
@@ -14,7 +14,7 @@ let baseFavicon: HTMLImageElement | null = null;
 /**
  * Updates the browser tab title and favicon badge based on unread counts.
  * - Tab title: "Inbox (3) - Inboxes.net" (current domain's unread count)
- * - Favicon: red dot on bottom-right when any domain has unreads
+ * - Favicon: paper-white dot on bottom-right when any domain has unreads
  */
 export function useUnreadBadge(pageTitle: string, domainId?: string) {
   const { unreadCounts, domains } = useDomains();
@@ -64,7 +64,7 @@ export function useUnreadBadge(pageTitle: string, domainId?: string) {
       ctx.drawImage(img, 0, 0, size, size);
 
       if (totalUnread > 0) {
-        // Red circle, bottom-right
+        // Paper-white dot, bottom-right, so it stands out on the ink
         ctx.beginPath();
         ctx.arc(size - BADGE_SIZE, size - BADGE_SIZE, BADGE_SIZE, 0, 2 * Math.PI);
         ctx.fillStyle = BADGE_COLOR;

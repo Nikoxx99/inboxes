@@ -127,9 +127,6 @@ export default function BillingPage() {
   return (
     <Card>
       <CardHeader className="items-center text-center">
-        <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center mb-2">
-          <CreditCard className="h-6 w-6 text-primary" />
-        </div>
         <CardTitle>{copy.title}</CardTitle>
         <CardDescription>{copy.description}</CardDescription>
       </CardHeader>

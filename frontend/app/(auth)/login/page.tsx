@@ -131,7 +131,7 @@ function LoginForm() {
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
           {error && (
-            <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            <div role="alert" className="notice p-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -155,7 +155,7 @@ function LoginForm() {
               </label>
               <Link
                 href="/forgot-password"
-                className="text-sm text-muted-foreground hover:text-primary"
+                className="text-sm text-muted-foreground hover:text-foreground"
               >
                 Forgot password?
               </Link>
@@ -178,7 +178,7 @@ function LoginForm() {
                 value={selectedOrganizationId}
                 onChange={(e) => setSelectedOrganizationId(e.target.value)}
                 required
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="h-11 w-full px-3 text-sm"
               >
                 <option value="" disabled>
                   Choose a workspace
@@ -203,7 +203,7 @@ function LoginForm() {
           {showSignup && (
             <p className="text-sm text-muted-foreground text-center">
               Don&apos;t have an account?{" "}
-              <Link href="/signup" className="text-primary hover:underline">
+              <Link href="/signup" className="link">
                 Sign up
               </Link>
             </p>

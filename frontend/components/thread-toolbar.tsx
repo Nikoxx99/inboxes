@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { cn, getInitials, getDomainColor, getDomainTextColor } from "@/lib/utils";
-import { useDomains } from "@/contexts/domain-context";
+import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Archive,
@@ -109,7 +108,6 @@ export function ThreadToolbar({
   loading,
   isPending,
 }: ThreadToolbarProps) {
-  const { activeDomain } = useDomains();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [labelDropdownOpen, setLabelDropdownOpen] = useState(false);
   const [moveDropdownOpen, setMoveDropdownOpen] = useState(false);
@@ -169,7 +167,7 @@ export function ThreadToolbar({
 
   return (
     <div>
-    <div className="flex print:hidden items-center gap-2 h-10 px-3 border-b shrink-0">
+    <div className="flex print:hidden items-center gap-2 h-11 px-4 border-b shrink-0">
       {/* Select all checkbox + dropdown */}
       <div className="relative flex items-center" ref={dropdownRef}>
         <input
@@ -179,16 +177,16 @@ export function ThreadToolbar({
             if (el) el.indeterminate = someSelected;
           }}
           onChange={onToggleSelectAll}
-          className="h-3.5 w-3.5 rounded border-muted-foreground/40 cursor-pointer accent-primary"
+          className="h-4 w-4 cursor-pointer"
         />
         <button
           onClick={() => setDropdownOpen((v) => !v)}
-          className="ml-0.5 p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+          className="ml-0.5 p-1 hover:bg-plate-2 text-muted-foreground hover:text-foreground"
         >
           <ChevronDown className="h-3 w-3" />
         </button>
         {dropdownOpen && (
-          <div className="absolute top-full left-0 mt-1 z-50 bg-popover border rounded-md shadow-md py-1 min-w-[140px]">
+          <div className="absolute top-full left-0 mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[140px]">
             {[
               { label: "All", action: () => onSelectIds(threads.map((t) => t.id)) },
               { label: "None", action: () => onSelectIds([]) },
@@ -200,7 +198,7 @@ export function ThreadToolbar({
               <button
                 key={item.label}
                 onClick={() => { item.action(); setDropdownOpen(false); }}
-                className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+                className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
               >
                 {item.label}
               </button>
@@ -214,7 +212,7 @@ export function ThreadToolbar({
         <button
           title="Refresh"
           onClick={onRefresh}
-          className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+          className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground"
         >
           <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
         </button>
@@ -226,7 +224,7 @@ export function ThreadToolbar({
           title="Mark all as read"
           onClick={onMarkAllRead}
           disabled={isPending}
-          className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
           <MailOpen className="h-4 w-4" />
         </button>
@@ -235,7 +233,7 @@ export function ThreadToolbar({
         <button
           onClick={() => setConfirmEmpty(true)}
           disabled={isPending}
-          className="ml-1 text-xs text-destructive hover:underline disabled:opacity-50 whitespace-nowrap"
+          className="ml-1 text-xs lowercase text-destructive hover:underline disabled:opacity-50 whitespace-nowrap"
         >
           {label === "trash" ? "Empty trash" : "Empty spam"}
         </button>
@@ -260,7 +258,7 @@ export function ThreadToolbar({
                 title="Dismiss"
                 onClick={() => onBulkAction("dismiss")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <CheckCircle2 className="h-4 w-4" />
               </button>
@@ -271,7 +269,7 @@ export function ThreadToolbar({
                 title="Archive"
                 onClick={() => onBulkAction("archive")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Archive className="h-4 w-4" />
               </button>
@@ -281,7 +279,7 @@ export function ThreadToolbar({
                 title="Move to Inbox"
                 onClick={() => onBulkAction("move:inbox")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Inbox className="h-4 w-4" />
               </button>
@@ -293,7 +291,7 @@ export function ThreadToolbar({
                 title="Mark as read"
                 onClick={() => onBulkAction("read")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <MailOpen className="h-4 w-4" />
               </button>
@@ -303,7 +301,7 @@ export function ThreadToolbar({
                 title="Mark as unread"
                 onClick={() => onBulkAction("unread")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Mail className="h-4 w-4" />
               </button>
@@ -315,7 +313,7 @@ export function ThreadToolbar({
                 title="Report spam"
                 onClick={() => onBulkAction("spam")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <AlertTriangle className="h-4 w-4" />
               </button>
@@ -329,7 +327,7 @@ export function ThreadToolbar({
                 onBulkAction(allMuted ? "unmute" : "mute");
               }}
               disabled={isPending}
-              className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+              className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
             >
               <BellOff className="h-4 w-4" />
             </button>
@@ -340,12 +338,12 @@ export function ThreadToolbar({
                 title="Move to (v)"
                 onClick={() => setMoveDropdownOpen((v) => !v)}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <FolderInput className="h-4 w-4" />
               </button>
               {moveDropdownOpen && (
-                <div className="absolute top-full left-0 mt-1 z-50 bg-popover border rounded-md shadow-md py-1 min-w-[160px]">
+                <div className="absolute top-full left-0 mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px]">
                   {[
                     { key: "inbox", name: "Inbox" },
                     { key: "archive", name: "Archive" },
@@ -360,7 +358,7 @@ export function ThreadToolbar({
                           onBulkAction(`move:${f.key}`);
                           setMoveDropdownOpen(false);
                         }}
-                        className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+                        className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
                       >
                         {f.name}
                       </button>
@@ -373,7 +371,7 @@ export function ThreadToolbar({
                         onBulkAction(`move:${l.name}`);
                         setMoveDropdownOpen(false);
                       }}
-                      className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+                      className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
                     >
                       {l.name}
                     </button>
@@ -389,12 +387,12 @@ export function ThreadToolbar({
                   title={label === "snoozed" ? "Snooze again or unsnooze" : "Snooze"}
                   onClick={() => setSnoozeDropdownOpen((v) => !v)}
                   disabled={isPending}
-                  className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                  className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
                 >
                   <Clock className="h-4 w-4" />
                 </button>
                 {snoozeDropdownOpen && (
-                  <div className="absolute top-full left-0 mt-1 z-50 bg-popover border rounded-md shadow-md py-1 min-w-[190px]">
+                  <div className="absolute top-full left-0 mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[190px]">
                     {snoozePresets().map((p) => (
                       <button
                         key={p.label}
@@ -402,7 +400,7 @@ export function ThreadToolbar({
                           onSnooze(p.until.toISOString());
                           setSnoozeDropdownOpen(false);
                         }}
-                        className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground flex justify-between gap-3"
+                        className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground flex justify-between gap-3"
                       >
                         <span>{p.label}</span>
                         <span className="text-muted-foreground text-xs self-center">{p.hint}</span>
@@ -416,7 +414,7 @@ export function ThreadToolbar({
                             onSnooze(null);
                             setSnoozeDropdownOpen(false);
                           }}
-                          className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+                          className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
                         >
                           Unsnooze
                         </button>
@@ -433,12 +431,12 @@ export function ThreadToolbar({
                 title="Label"
                 onClick={() => setLabelDropdownOpen((v) => !v)}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Tag className="h-4 w-4" />
               </button>
               {labelDropdownOpen && (
-                <div className="absolute top-full left-0 mt-1 z-50 bg-popover border rounded-md shadow-md py-1 min-w-[160px]">
+                <div className="absolute top-full left-0 mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px]">
                   {customLabels.length === 0 ? (
                     <div className="px-3 py-2 text-sm text-muted-foreground">No labels</div>
                   ) : (
@@ -451,9 +449,9 @@ export function ThreadToolbar({
                             onBulkAction(allHaveLabel ? `unlabel:${l.name}` : `label:${l.name}`);
                             setLabelDropdownOpen(false);
                           }}
-                          className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground flex items-center gap-2"
+                          className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground flex items-center gap-2"
                         >
-                          <span className={cn("h-3 w-3 rounded border flex items-center justify-center text-[10px]", allHaveLabel ? "bg-primary border-primary text-primary-foreground" : "border-muted-foreground/40")}>
+                          <span className={cn("h-3 w-3 border flex items-center justify-center text-[10px]", allHaveLabel ? "border-ink bg-ink text-ink-letter" : "border-input")}>
                             {allHaveLabel && "✓"}
                           </span>
                           {l.name}
@@ -471,7 +469,7 @@ export function ThreadToolbar({
                 title="Trash"
                 onClick={() => onBulkAction("trash")}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-muted-foreground hover:text-foreground disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -481,7 +479,7 @@ export function ThreadToolbar({
                 title="Delete permanently"
                 onClick={() => setShowDeleteConfirm(true)}
                 disabled={isPending}
-                className="p-1.5 rounded hover:bg-muted text-destructive hover:text-destructive disabled:opacity-50 disabled:pointer-events-none"
+                className="p-2 hover:bg-plate-2 text-destructive hover:text-destructive disabled:opacity-50 disabled:pointer-events-none"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -495,15 +493,11 @@ export function ThreadToolbar({
 
       {/* Label title — mobile only, centered */}
       {title && !hasSelection && (
-        <span className="flex items-center gap-1 text-sm md:hidden">
-          {activeDomain && (
-            <span className={cn("font-normal opacity-60", getDomainTextColor(activeDomain.domain))}>{activeDomain.domain}</span>
-          )}
-          {activeDomain && <span className="text-muted-foreground/50">/</span>}
-          <span className="font-semibold">
+        <span className="min-w-0 truncate text-sm md:hidden">
+          <span className="title text-lg leading-tight">
             {title}
             {subtitle && (
-              <span className="block text-xs font-normal text-muted-foreground">{subtitle}</span>
+              <span className="block font-sans text-xs normal-case tracking-normal text-muted-foreground">{subtitle}</span>
             )}
           </span>
         </span>
@@ -514,22 +508,21 @@ export function ThreadToolbar({
 
       {/* Pagination */}
       {total > 0 && (
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          <span>
+        <div className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground">
+          <span className="whitespace-nowrap">
             {start}–{end} of {total}
-            {totalPages > 1 && <span className="hidden md:inline ml-1">(Page {page}/{totalPages})</span>}
           </span>
           <button
             onClick={() => onPageChange(page - 1)}
             disabled={page <= 1}
-            className="p-1 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed"
+            className="p-1.5 hover:bg-plate-2 disabled:opacity-30 disabled:cursor-not-allowed"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             onClick={() => onPageChange(page + 1)}
             disabled={page >= totalPages}
-            className="p-1 rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed"
+            className="p-1.5 hover:bg-plate-2 disabled:opacity-30 disabled:cursor-not-allowed"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -537,11 +530,11 @@ export function ThreadToolbar({
       )}
     </div>
     {(showSelectAllBanner || showSelectedAllBanner) && (
-      <div className="flex items-center justify-center gap-1 h-8 px-3 border-b bg-muted/30 text-xs text-muted-foreground">
+      <div className="flex items-center justify-center gap-1 h-9 px-3 border-b bg-plate text-xs text-muted-foreground">
         {showSelectAllBanner && (
           <>
             All {threads.length} conversations on this page are selected.
-            <button onClick={onToggleSelectAllPages} className="text-primary hover:underline font-medium">
+            <button onClick={onToggleSelectAllPages} className="link font-medium">
               Select all {total} conversations
             </button>
           </>
@@ -549,7 +542,7 @@ export function ThreadToolbar({
         {showSelectedAllBanner && (
           <>
             All {total} conversations are selected.
-            <button onClick={onToggleSelectAllPages} className="text-primary hover:underline font-medium">
+            <button onClick={onToggleSelectAllPages} className="link font-medium">
               Clear selection
             </button>
           </>

@@ -11,6 +11,7 @@ import { ThreadList } from "@/components/thread-list";
 import { ThreadToolbar } from "@/components/thread-toolbar";
 import { ThreadView } from "@/components/thread-view";
 import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThreadListProvider } from "@/contexts/thread-list-context";
@@ -366,9 +367,9 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           <Skeleton className="h-4 w-4" />
           <Skeleton className="h-4 w-28" />
         </div>
-        <div className="flex-1 overflow-hidden divide-y">
+        <div className="flex-1 divide-y divide-line overflow-hidden">
           {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3 px-3 h-14 md:h-10">
+            <div key={i} className="flex h-16 items-center gap-3 px-4 md:h-11">
               <Skeleton className="h-3.5 w-3.5 shrink-0" />
               <Skeleton className="h-3.5 w-3.5 shrink-0" />
               <Skeleton className="h-3.5 w-40 shrink-0" />
@@ -398,14 +399,14 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           }}
         >
           <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               ref={searchInputRef}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search mail"
-              title="Operators: from:  to:  has:attachment  before:2026-01-01  after:2026-01-01"
-              className="h-8 pl-8 bg-muted border-transparent focus-visible:ring-1 focus-visible:ring-offset-0 focus-visible:bg-background"
+              title="Operators: from: to: has:attachment before:2026-01-01 after:2026-01-01"
+              className="h-9 pl-9"
             />
           </div>
           {searchQuery && (
@@ -415,7 +416,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
                 onClick={() =>
                   updateParams({ scope: scopeFolder ? null : "folder", page: null })
                 }
-                className={`text-xs whitespace-nowrap rounded-full border px-2 py-0.5 transition-colors ${scopeFolder ? "bg-primary text-primary-foreground border-primary" : "text-muted-foreground hover:text-foreground"}`}
+                className={`h-9 whitespace-nowrap px-3 text-xs lowercase transition-colors ${scopeFolder ? "bg-foreground text-background" : "bg-plate-2 text-muted-foreground hover:text-foreground"}`}
                 title={scopeFolder ? "Searching this folder only" : "Searching all mail"}
               >
                 {scopeFolder ? `Only ${title}` : "All mail"}
@@ -426,7 +427,8 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
                   setSearchInput("");
                   updateParams({ q: null, scope: null, page: null });
                 }}
-                className="text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+                className="p-2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -472,20 +474,20 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           ) : searchError ? (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-sm">
               <span className="text-destructive">Search failed</span>
-              <button onClick={() => searchRefetch()} className="text-primary hover:underline text-xs">
+              <button onClick={() => searchRefetch()} className="link text-sm">
                 Try again
               </button>
             </div>
           ) : searchResults.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-32 gap-2 text-sm">
-              <span className="text-muted-foreground">No results found for &ldquo;{searchQuery}&rdquo;</span>
+            <EmptyState>
+              No results found for &ldquo;{searchQuery}&rdquo;
               <button
                 onClick={() => { setSearchInput(""); updateParams({ q: null, scope: null, page: null }); }}
-                className="text-primary hover:underline text-xs"
+                className="link font-sans text-sm normal-case tracking-normal"
               >
                 Clear search
               </button>
-            </div>
+            </EmptyState>
           ) : (
             <ThreadList
               threads={searchResults}
@@ -509,9 +511,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           {/* Thread list or empty state */}
           <div ref={listScrollRef} className={`flex-1 overflow-y-auto overflow-x-hidden relative ${refreshing ? "opacity-60" : ""}`}>
             {threads.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-                {EMPTY_MESSAGES[label] ?? `No messages with label “${label}”`}
-              </div>
+              <EmptyState>{EMPTY_MESSAGES[label] ?? `No messages with label “${label}”`}</EmptyState>
             ) : (
               <ThreadList
                 threads={threads}
@@ -553,7 +553,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     >
       <div className="h-full flex">
         {/* List pane — hidden on mobile when a thread is selected */}
-        <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[350px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
+        <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
           {listPane}
         </div>
 

@@ -42,6 +42,8 @@ interface ThreadViewProps {
 }
 
 function formatSenderName(email: string): string {
+  const name = email.match(/^\s*"?([^"<]+?)"?\s*</)?.[1];
+  if (name) return name;
   const local = email.split("@")[0] || email;
   return local
     .replace(/[._-]/g, " ")
@@ -58,7 +60,7 @@ function TrashCountdown({ expiresAt }: { expiresAt: string }) {
   }, [expiresAt]);
 
   return (
-    <div className="bg-destructive/10 text-destructive text-xs text-center py-1.5 px-4 border-b shrink-0">
+    <div className="bg-plate-2 text-destructive text-xs text-center py-1.5 px-4 border-b shrink-0">
       {days > 0
         ? `This conversation will be permanently deleted in ${days} day${days !== 1 ? "s" : ""}`
         : "This conversation is scheduled for deletion"}
@@ -78,6 +80,8 @@ export function ThreadView({
   const { stripTrackingParams } = usePreferences();
   const qc = useQueryClient();
   const lastMessageRef = useRef<HTMLDivElement>(null);
+  const subjectRef = useRef<HTMLHeadingElement>(null);
+  const [subjectInView, setSubjectInView] = useState(true);
   const markedReadRef = useRef<string | null>(null);
 
   const starMutation = useStarThread();
@@ -128,6 +132,18 @@ export function ThreadView({
   useEffect(() => {
     markedReadRef.current = null;
   }, [threadId]);
+
+  // The bar names the conversation once its title scrolls away.
+  useEffect(() => {
+    const title = subjectRef.current;
+    if (!title || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setSubjectInView(entry.intersectionRatio > 0.6),
+      { threshold: [0, 0.6, 1] }
+    );
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, [thread?.id]);
 
   // Scroll to the last message when thread loads
   useEffect(() => {
@@ -219,16 +235,16 @@ export function ThreadView({
         destructive
       />
       {/* Header */}
-      <div className="h-14 flex items-center gap-2 md:gap-3 pl-14 pr-4 md:px-6 border-b shrink-0 relative z-[25] bg-background">
+      <div className="relative z-[25] flex h-14 shrink-0 items-center gap-2 border-b bg-background pl-14 pr-3 md:gap-3 md:pl-6">
         {onBack && (
-          <button onClick={onBack} className="text-muted-foreground hover:text-foreground">
+          <button onClick={onBack} aria-label="Back to list" className="-ml-2 p-2 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-5 w-5" />
           </button>
         )}
-        <h2 className="flex-1 font-semibold text-sm truncate">
-          {thread.subject}
-        </h2>
-        <div className="flex items-center gap-1">
+        <p className="min-w-0 flex-1 truncate text-[13px] font-bold" aria-hidden="true">
+          {!subjectInView && thread.subject}
+        </p>
+        <div className="flex shrink-0 items-center">
           <Button
             variant="ghost"
             size="icon"
@@ -237,7 +253,7 @@ export function ThreadView({
             title={hasLabel(thread, "starred") ? "Unstar" : "Star"}
           >
             <Star
-              className={`h-4 w-4 ${hasLabel(thread, "starred") ? "text-yellow-500 fill-yellow-500" : ""}`}
+              className={`h-4 w-4 ${hasLabel(thread, "starred") ? "text-ink-text fill-ink-text" : ""}`}
             />
           </Button>
           <Button
@@ -332,7 +348,10 @@ export function ThreadView({
       {thread.trash_expires_at && <TrashCountdown expiresAt={thread.trash_expires_at} />}
 
       {/* Emails — Gmail style: all visible, older collapsed, newest expanded */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-2">
+      <div className="flex-1 overflow-y-auto px-4 pb-8 md:px-8">
+        <h2 ref={subjectRef} className="max-w-4xl text-balance break-words pb-5 pt-6 font-cond text-[26px] font-medium leading-[1.2] tracking-[0.01em] md:text-[32px]">
+          {thread.subject}
+        </h2>
         {emails.map((email, i) => {
           const isLast = i === emails.length - 1;
           // Dismiss acts on the whole thread: every undismissed failure goes
@@ -361,11 +380,11 @@ export function ThreadView({
       </div>
 
       {/* Reply bar */}
-      <div className="border-t px-4 md:px-6 py-3 shrink-0 flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 border-t px-4 py-3 md:px-8">
         <Button
           variant="outline"
           size="sm"
-          className="rounded-full h-8 px-4 text-xs"
+          className="h-9 px-4 text-[13px]"
           onClick={() => lastEmail && handleReply(lastEmail, "reply")}
         >
           <Reply className="h-3 w-3 mr-1.5" />
@@ -374,7 +393,7 @@ export function ThreadView({
         <Button
           variant="outline"
           size="sm"
-          className="rounded-full h-8 px-4 text-xs"
+          className="h-9 px-4 text-[13px]"
           onClick={() => lastEmail && handleReply(lastEmail, "replyAll")}
         >
           <ReplyAll className="h-3 w-3 mr-1.5" />
@@ -383,7 +402,7 @@ export function ThreadView({
         <Button
           variant="outline"
           size="sm"
-          className="rounded-full h-8 px-4 text-xs"
+          className="h-9 px-4 text-[13px]"
           onClick={() => lastEmail && handleReply(lastEmail, "forward")}
         >
           <Forward className="h-3 w-3 mr-1.5" />
@@ -425,17 +444,17 @@ function EmailMessage({
     return (
       <button
         onClick={() => setExpanded(true)}
-        className="flex items-center gap-3 w-full px-4 py-2 text-left rounded-lg hover:bg-muted/50 transition-colors"
+        className="flex w-full items-center gap-3 border-t py-3 text-left transition-colors hover:bg-plate"
         aria-expanded={false}
         aria-label={`Expand email from ${formatSenderName(email.from_address)}`}
       >
-        <div className="h-7 w-7 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center bg-plate-2 font-cond text-base font-medium">
           {email.from_address.charAt(0).toUpperCase()}
         </div>
-        <span className="text-[13px] font-semibold shrink-0">
+        <span className="shrink-0 text-[13px] font-bold">
           {formatSenderName(email.from_address)}
         </span>
-        <span className="text-[13px] text-muted-foreground/70 truncate flex-1 min-w-0">
+        <span className="text-[13px] text-muted-foreground truncate flex-1 min-w-0">
           {email.body_plain?.slice(0, 100)}
         </span>
         <span className="text-xs text-muted-foreground shrink-0">
@@ -447,23 +466,23 @@ function EmailMessage({
 
   // Expanded: full email card
   return (
-    <div className="rounded-lg border">
+    <div className="border-t">
       <button
         onClick={() => setExpanded(false)}
-        className="flex items-baseline gap-3 w-full px-4 py-2.5 text-left"
+        className="flex w-full items-center gap-3 py-3 text-left"
         aria-expanded={true}
         aria-label={`Collapse email from ${formatSenderName(email.from_address)}`}
       >
-        <div className="relative h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0 self-center">
+        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center bg-foreground font-cond text-xl font-medium text-background">
           {email.from_address.charAt(0).toUpperCase()}
           {email.is_read === false && (
-            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-primary border-2 border-background" />
+            <span className="absolute -right-1 -top-1 h-3.5 w-3.5 bg-ink border-2 border-background" />
           )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
             <ContactCard email={email.from_address}>
-              <span className="text-[13px] font-semibold truncate">
+              <span className="truncate text-sm font-bold">
                 {formatSenderName(email.from_address)}
               </span>
             </ContactCard>
@@ -480,7 +499,7 @@ function EmailMessage({
         </div>
       </button>
 
-      <div className="px-4 pb-4">
+      <div className="pb-6">
         {email.direction === "outbound" &&
           (email.status === "failed" || email.status === "bounced") &&
           !email.dismissed_at && (
@@ -498,7 +517,7 @@ function EmailMessage({
             {sanitized.hasBlockedImages && !showImages && (
               <button
                 onClick={() => setShowImages(true)}
-                className="w-full text-xs text-muted-foreground bg-muted/50 rounded-md px-3 py-1.5 mb-2 hover:bg-muted transition-colors text-left"
+                className="w-full text-xs text-muted-foreground bg-plate px-3 py-2 mb-2 hover:bg-plate-2 transition-colors text-left"
               >
                 Images are hidden for your privacy. Click to load.
               </button>
@@ -506,13 +525,13 @@ function EmailMessage({
             <div style={{ position: 'relative', overflow: 'hidden' }}>
               <div
                 dir="auto"
-                className="max-w-2xl text-[13px] leading-relaxed dark:bg-white dark:text-black dark:rounded-md dark:p-3 dark:-mx-3 [&_p]:my-1.5 [&_ul]:my-1.5 [&_ol]:my-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-muted [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:text-primary dark:[&_a]:text-blue-600 [&_a]:underline [&_img]:max-w-full [&_img]:h-auto [&_pre]:bg-muted [&_pre]:p-2 [&_pre]:rounded [&_pre]:text-xs [&_pre]:overflow-x-auto"
+                className="mail-sheet max-w-4xl p-4 text-[15px] leading-relaxed md:p-6 [&_p]:my-1.5 [&_ul]:my-1.5 [&_ol]:my-1.5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#cbc5ba] [&_blockquote]:pl-3 [&_blockquote]:text-[#5a5550] [&_a]:text-[#b91a31] [&_a]:underline [&_img]:max-w-full [&_img]:h-auto [&_pre]:bg-[#f3f0ea] [&_pre]:p-2 [&_pre]:text-xs [&_pre]:overflow-x-auto"
                 dangerouslySetInnerHTML={{ __html: sanitized.html }}
               />
             </div>
           </>
         ) : (
-          <pre dir="auto" className="text-[13px] whitespace-pre-wrap font-sans leading-relaxed max-w-2xl dark:bg-white dark:text-black dark:rounded-md dark:p-3 dark:-mx-3">
+          <pre dir="auto" className="mail-sheet max-w-4xl whitespace-pre-wrap break-words p-4 text-[15px] leading-relaxed md:p-6">
             {email.body_plain}
           </pre>
         )}
@@ -522,7 +541,7 @@ function EmailMessage({
               <a
                 key={i}
                 href={att.url || (att.id ? apiUrl(`/api/attachments/${att.id}`) : undefined)}
-                className="flex items-center gap-1.5 text-xs border rounded-md px-2 py-1 hover:bg-muted"
+                className="flex items-center gap-1.5 bg-plate-2 px-3 py-2 text-xs hover:bg-line"
                 download
               >
                 {att.filename}
@@ -534,7 +553,7 @@ function EmailMessage({
           </div>
         )}
         {onReply && (
-          <div className="mt-3 flex items-center gap-2 pt-2 border-t">
+          <div className="mt-3 flex items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
@@ -622,7 +641,7 @@ function RetrySendBanner({
   }
 
   return (
-    <div className="mb-3 flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+    <div className="mb-3 flex items-center gap-2 bg-plate-2 px-3 py-2 text-xs text-destructive">
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
       <span className="flex-1">
         {email.status === "bounced"
@@ -651,17 +670,17 @@ function RetrySendBanner({
 
 function StatusBadge({ status }: { status: string }) {
   const config: Record<string, { color: string; label: string }> = {
-    delivered: { color: "bg-green-500", label: "Delivered" },
-    sent: { color: "bg-yellow-500", label: "Sent" },
-    queued: { color: "bg-yellow-500", label: "Queued" },
-    bounced: { color: "bg-red-500", label: "Bounced" },
-    complained: { color: "bg-red-500", label: "Bounced" },
-    failed: { color: "bg-red-500", label: "Failed" },
+    delivered: { color: "bg-success", label: "Delivered" },
+    sent: { color: "bg-warning", label: "Sent" },
+    queued: { color: "bg-warning", label: "Queued" },
+    bounced: { color: "bg-destructive", label: "Bounced" },
+    complained: { color: "bg-destructive", label: "Bounced" },
+    failed: { color: "bg-destructive", label: "Failed" },
   };
-  const c = config[status] || { color: "bg-gray-400", label: status };
+  const c = config[status] || { color: "bg-input", label: status };
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
-      <span className={`h-1.5 w-1.5 rounded-full ${c.color}`} />
+    <span className="inline-flex items-center gap-1 shrink-0 text-[11px] lowercase text-muted-foreground">
+      <span className={`h-2 w-2 ${c.color}`} />
       {c.label}
     </span>
   );

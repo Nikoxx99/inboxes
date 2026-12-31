@@ -1,0 +1,361 @@
+/* Blood look on top of GENESIS. Import it right after genesis.css and render <InkFilters /> once.
+   It only sets variables and `data-slot` styles, so the GENESIS components stay untouched.
+   Rules are unlayered on purpose: they must win over the utilities inside each component. */
+
+/* Ink. The product's color: replace this block with the output of scripts/tinta.mjs. */
+:root {
+  --ink: #dc1f3a;
+  --ink-hover: #c61c34;
+  --ink-text: #b91a31;
+  --ink-letter: #f3f0ea;
+}
+.dark {
+  --ink: #dc1f3a;
+  --ink-hover: #f23652;
+  --ink-text: #f4475f;
+  --ink-letter: #0a0a0a;
+}
+
+/* Paper */
+:root {
+  --background: #f3f0ea;
+  --foreground: #141211;
+  --plate: #e9e5dd;
+  --plate-2: #ddd8ce;
+  --line: #cbc5ba;
+  --muted-foreground: #5a5550;
+  --input: #7d776f;
+  --destructive: #b0182d;
+  --success: #1f6239;
+  --warning: #765000;
+}
+/* Ground */
+.dark {
+  --background: #0a0a0a;
+  --foreground: #f2f2f2;
+  --plate: #11100f;
+  --plate-2: #1b1918;
+  --line: #2a2827;
+  --muted-foreground: #a8a5a2;
+  --input: #8a8784;
+  --destructive: #f4475f;
+  --success: #8fbf9a;
+  --warning: #e3ad4e;
+}
+
+:root,
+.dark {
+  --card: var(--plate);
+  --card-foreground: var(--foreground);
+  --popover: var(--plate);
+  --popover-foreground: var(--foreground);
+  --surface-raised: var(--plate-2);
+  --secondary: var(--plate-2);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--plate-2);
+  --border: var(--line);
+  --primary: var(--ink);
+  --primary-foreground: var(--ink-letter);
+  --primary-hover: var(--ink-hover);
+  --accent: var(--ink);
+  --accent-foreground: var(--ink-letter);
+  --brand: var(--ink);
+  --brand-text: var(--ink-text);
+  --ring: var(--ink-text);
+  --destructive-foreground: var(--background);
+  --success-background: var(--plate-2);
+  --warning-background: var(--plate-2);
+  --error-background: var(--plate-2);
+  --info: var(--muted-foreground);
+  --info-background: var(--plate-2);
+  --chart-1: var(--ink);
+  --chart-2: var(--foreground);
+  --chart-3: var(--input);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--muted-foreground);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: var(--ink-letter);
+  --sidebar-accent: var(--plate-2);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ink-text);
+
+  /* Flat plates: GENESIS multiplies every radius by --corner-scale. */
+  --radius: 0px;
+  --corner-scale: 0;
+  --shadow-subtle: none;
+  --shadow-raised: none;
+  --shadow-floating: 0 0 0 1px var(--line);
+  --shadow-dialog: 0 0 0 1px var(--line);
+  --ease-spring: var(--ease-standard);
+  --ease-bounce: var(--ease-standard);
+
+  /* Typefaces. The product may bring its own: one per role, see SKILL.md. */
+  --font-ui: var(--blood-ui), ui-monospace, Consolas, monospace;
+  --font-code: var(--blood-ui), ui-monospace, Consolas, monospace;
+  --font-cond: var(--blood-cond), "Arial Narrow", sans-serif;
+  --font-poster: var(--blood-poster), Impact, "Arial Narrow", sans-serif;
+
+  --hatch: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 4px);
+}
+
+html {
+  font-feature-settings: normal;
+}
+body {
+  line-height: 1.6;
+}
+
+/* Titles: condensed capitals. */
+.title,
+[data-slot="card-title"],
+[data-slot="dialog-title"],
+[data-slot="alert-dialog-title"],
+[data-slot="sheet-title"],
+[data-slot="drawer-title"],
+[data-slot="empty-title"] {
+  font-family: var(--font-cond);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+[data-slot="card-title"],
+[data-slot="dialog-title"],
+[data-slot="alert-dialog-title"],
+[data-slot="sheet-title"],
+[data-slot="drawer-title"],
+[data-slot="empty-title"] {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+/* Poster: one per site, the name or the headline. */
+.poster {
+  font-family: var(--font-poster);
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--ink);
+  filter: url(#ink-poster);
+}
+.poster mark {
+  display: inline-block;
+  padding: 0.06em 0.14em 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--ink);
+  color: var(--ink-letter);
+}
+
+/* Stamp: the main action, what is active, or a key word inside a sentence. */
+.stamp,
+[data-slot="button"].bg-primary,
+[data-slot="badge"].bg-primary,
+[data-slot="toggle"][aria-pressed="true"],
+[data-slot="toggle-group-item"][aria-pressed="true"],
+[data-slot="sidebar"] [data-sidebar="menu-button"][data-active] {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-letter);
+  font-weight: 700;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--ink);
+    filter: url(#ink-1);
+  }
+  &:is(a, button):hover::before {
+    background: var(--ink-hover);
+  }
+}
+.stamp,
+[data-slot="button"].bg-primary,
+[data-slot="badge"].bg-primary {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+p .stamp {
+  padding: 1px 0.5ch;
+  white-space: nowrap;
+}
+:is(.stamp, [data-slot="badge"]):nth-of-type(even)::before {
+  filter: url(#ink-3);
+}
+
+/* Controls speak in lowercase. */
+[data-slot="button"]:not(.bg-primary),
+[data-slot="toggle"],
+[data-slot="toggle-group-item"],
+[data-slot="segmented-control-item"],
+[data-slot="badge"]:not(.bg-primary) {
+  text-transform: lowercase;
+}
+[data-slot="button"]:active:not([aria-haspopup]) {
+  scale: 1;
+  translate: 0 1px;
+}
+[data-slot="button"]:is(.border-input) {
+  border-color: transparent;
+  background: var(--plate-2);
+  &:hover {
+    background: var(--line);
+  }
+}
+
+/* Fields: a plate with a rule that turns to ink. */
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="select-trigger"],
+[data-slot="native-select"],
+[data-slot="input-group"],
+[data-slot="combobox-chips"] {
+  border-color: transparent;
+  background-color: var(--plate);
+  box-shadow: inset 0 -1px 0 var(--input);
+  caret-color: var(--ink-text);
+  &:focus-visible,
+  &:focus-within,
+  &[data-popup-open] {
+    outline: none;
+    border-color: transparent;
+    box-shadow: inset 0 -3px 0 var(--ink);
+  }
+  /* Boxed, so an error never looks like focus when the ink is red. */
+  &[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 2px var(--destructive);
+  }
+}
+:is([data-slot="card"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-content"])
+  :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="native-select"], [data-slot="input-group"]) {
+  background-color: var(--background);
+}
+[data-slot="input-group"] :is([data-slot="input"], [data-slot="input-group-control"]) {
+  background: none;
+  box-shadow: none;
+}
+
+[data-slot="segmented-control"] {
+  background: var(--plate-2);
+}
+[data-slot="segmented-control-indicator"] {
+  background: var(--ink);
+  box-shadow: none;
+  filter: url(#ink-2);
+}
+[data-slot="segmented-control-item"][data-checked] {
+  color: var(--ink-letter);
+  font-weight: 700;
+}
+
+/* Tabs: a rule under each one, a brush stroke under the active one. */
+[data-slot="tabs-list"] {
+  gap: 1.25rem;
+  padding: 0;
+  background: none;
+}
+[data-slot="tabs-trigger"] {
+  flex: none;
+  padding-inline: 0;
+  font: 500 1.0625rem / 1 var(--font-cond);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+[data-slot="tabs-list"] [data-slot="tabs-indicator"] {
+  top: auto;
+  bottom: 0;
+  height: 3px;
+  translate: var(--active-tab-left) 0;
+  background: var(--ink);
+  box-shadow: none;
+  filter: url(#ink-2);
+}
+
+/* Square marks */
+[data-slot="checkbox"],
+[data-slot="switch"],
+[data-slot="switch-thumb"],
+[data-slot="slider-track"],
+[data-slot="slider-thumb"],
+[data-slot="progress-track"],
+[data-slot="progress-indicator"],
+[data-slot="scroll-area-thumb"] {
+  border-radius: 0;
+}
+[data-slot="switch-thumb"] {
+  background: var(--foreground);
+  box-shadow: none;
+  [data-slot="switch"][data-checked] & {
+    background: var(--ink-letter);
+  }
+}
+
+/* Quantity: ink over a hatched rest. */
+[data-slot="progress-track"],
+[data-slot="slider-track"] {
+  height: 10px;
+  background: var(--hatch);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+[data-slot="slider-thumb"] {
+  width: 12px;
+  height: 24px;
+  border: 0;
+  background: var(--ink);
+  box-shadow: none;
+}
+[data-slot="skeleton"] {
+  background: var(--hatch);
+}
+
+/* Surfaces: the plate is the shape; the panel in use carries an edge of ink. */
+[data-slot="card"] {
+  --tw-ring-shadow: 0 0 #0000;
+}
+[data-slot="card-footer"] {
+  background: none;
+}
+.edge,
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="alert"] {
+  border: 0;
+  border-left: 2px solid var(--ink);
+}
+[data-slot="alert"] {
+  background: var(--plate);
+}
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="sheet-overlay"] {
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+  backdrop-filter: none;
+}
+
+[data-slot="table-head"] {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+[data-slot="table-row"]:hover {
+  background: var(--plate);
+}
+[data-slot="table-body"] [data-slot="table-row"][data-state="selected"] {
+  background: var(--plate-2);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.link {
+  color: var(--ink-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  &:hover {
+    color: var(--foreground);
+  }
+}

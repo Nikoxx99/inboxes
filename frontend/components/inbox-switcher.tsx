@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
 import Link from "next/link";
 import { Building2, Check, ChevronsUpDown, Plus, Search, X } from "lucide-react";
-import { cn, getDomainColor, getInitials } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 import type { Workspace } from "@/lib/types";
 
 export interface InboxSwitcherProps {
@@ -417,8 +417,8 @@ export function InboxSwitcher({
         onKeyDown={handleTriggerKeyDown}
         className={cn(
           "group flex h-full w-full min-w-0 items-center gap-2 px-3 text-left transition-colors",
-          "hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          open && "bg-accent/60"
+          "hover:bg-plate focus-visible:-outline-offset-2",
+          open && "bg-plate"
         )}
       >
         <span className="min-w-0 flex-1">
@@ -426,13 +426,13 @@ export function InboxSwitcher({
             {activeDegraded && (
               <span
                 className={cn(
-                  "h-2 w-2 shrink-0 rounded-full",
-                  activeStatus === "disconnected" ? "bg-destructive" : "bg-amber-500"
+                  "h-2 w-2 shrink-0 ",
+                  activeStatus === "disconnected" ? "bg-destructive" : "bg-warning"
                 )}
                 aria-hidden="true"
               />
             )}
-            <span className="min-w-0 truncate text-[13.5px] font-semibold leading-tight text-foreground">
+            <span className="min-w-0 truncate font-cond text-[17px] font-medium leading-tight text-foreground">
               {primaryLabel}
             </span>
           </span>
@@ -448,10 +448,10 @@ export function InboxSwitcher({
             <span
               title={`${otherUnreadCount} unread in other inboxes`}
               aria-label={`${otherUnreadCount} unread in other inboxes`}
-              className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-foreground"
+              className="inline-flex items-center gap-1.5 text-xs font-bold leading-none tabular-nums text-foreground"
             >
               <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+                className="h-2 w-2 shrink-0 bg-ink"
                 aria-hidden="true"
               />
               {otherUnreadCount > 99 ? "99+" : otherUnreadCount}
@@ -468,12 +468,12 @@ export function InboxSwitcher({
         <div
           onKeyDown={handlePopoverKeyDown}
           className={cn(
-            "absolute left-2 right-2 md:right-auto md:w-[316px] top-full mt-1 z-50",
+            "absolute left-0 right-0 top-full z-50 md:right-auto md:w-[360px]",
             "flex flex-col max-h-[min(460px,calc(100dvh-76px))]",
-            "rounded-md border bg-popover text-popover-foreground shadow-lg"
+            "edge bg-popover text-popover-foreground outline outline-1 outline-line"
           )}
         >
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2.5">
+          <div className="flex h-11 shrink-0 items-center gap-2.5 border-b px-3">
             <Search
               className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
@@ -487,14 +487,14 @@ export function InboxSwitcher({
               aria-controls={listboxId}
               aria-activedescendant={activeOptionId}
               aria-label="Filter workspaces and inboxes"
-              placeholder="Search inboxes..."
+              placeholder="Search inboxes"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActiveIndex(0);
               }}
               onKeyDown={handleInputKeyDown}
-              className="h-full w-full min-w-0 bg-transparent text-[13px] text-popover-foreground placeholder:text-muted-foreground focus:outline-none"
+              className="h-full w-full min-w-0 bg-transparent text-[13px] text-popover-foreground placeholder:text-muted-foreground focus-visible:outline-none"
             />
             {query && (
               <button
@@ -507,7 +507,7 @@ export function InboxSwitcher({
                   setActiveIndex(0);
                   inputRef.current?.focus();
                 }}
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                className="p-0.5 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -536,7 +536,7 @@ export function InboxSwitcher({
                   >
                     <div
                       id={groupLabelId}
-                      className="truncate px-2 py-1 text-[11px] font-medium text-muted-foreground"
+                      className="title truncate px-2 pb-1 pt-1.5 text-[15px] leading-tight text-muted-foreground"
                     >
                       {group.workspace.name}
                     </div>
@@ -564,14 +564,14 @@ export function InboxSwitcher({
                               }}
                               onClick={() => selectOption(option)}
                               className={cn(
-                                "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] select-none transition-colors",
+                                "flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-[13px] select-none transition-colors",
                                 isActive
                                   ? "bg-accent text-accent-foreground"
                                   : "text-muted-foreground"
                               )}
                             >
                               <span
-                                className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-dashed border-muted-foreground/40 text-muted-foreground"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center border border-dashed border-muted-foreground/40 text-muted-foreground"
                                 aria-hidden="true"
                               >
                                 <Plus className="h-3 w-3" />
@@ -624,7 +624,7 @@ export function InboxSwitcher({
                             }}
                             onClick={() => selectOption(option)}
                             className={cn(
-                              "flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] select-none transition-colors",
+                              "flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-[13px] select-none transition-colors",
                               isActive
                                 ? "bg-accent text-accent-foreground"
                                 : "text-popover-foreground"
@@ -632,9 +632,14 @@ export function InboxSwitcher({
                           >
                             <span
                               className={cn(
-                                "flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold text-white",
-                                getDomainColor(option.domain),
-                                degraded && "opacity-50 saturate-50"
+                                "flex h-6 w-6 shrink-0 items-center justify-center font-cond text-sm font-medium leading-none",
+                                option.isCurrent
+                                  ? "bg-foreground text-background"
+                                  : isActive
+                                    ? "bg-line"
+                                    : "bg-plate-2",
+                                degraded && !option.isCurrent && "text-muted-foreground",
+                                option.status === "disconnected" && "line-through"
                               )}
                               aria-hidden="true"
                             >
@@ -657,16 +662,16 @@ export function InboxSwitcher({
                                 className={cn(
                                   "inline-flex shrink-0 items-center gap-1 text-[11px]",
                                   option.status === "disconnected"
-                                    ? "text-destructive dark:text-red-400"
-                                    : "text-amber-600 dark:text-amber-400"
+                                    ? "text-destructive"
+                                    : "text-warning"
                                 )}
                               >
                                 <span
                                   className={cn(
-                                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                                    "h-1.5 w-1.5 shrink-0",
                                     option.status === "disconnected"
                                       ? "bg-destructive"
-                                      : "bg-amber-500"
+                                      : "bg-warning"
                                   )}
                                   aria-hidden="true"
                                 />
@@ -675,12 +680,7 @@ export function InboxSwitcher({
                             )}
                             {option.unread > 0 && (
                               <span
-                                className={cn(
-                                  "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums",
-                                  isActive
-                                    ? "bg-background/80 text-foreground"
-                                    : "bg-muted text-foreground"
-                                )}
+                                className="shrink-0 text-xs font-bold leading-none tabular-nums text-ink-text"
                               >
                                 {option.unread > 99 ? "99+" : option.unread}
                               </span>
@@ -710,7 +710,7 @@ export function InboxSwitcher({
                 closePopover(false);
                 onAddInbox();
               }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[13px] lowercase text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">Add domain</span>
@@ -719,7 +719,7 @@ export function InboxSwitcher({
               <Link
                 href="/signup"
                 onClick={() => closePopover(false)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
+                className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[13px] lowercase text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">Create workspace</span>

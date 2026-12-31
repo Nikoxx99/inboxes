@@ -102,15 +102,15 @@ export function ContactCard({ email, children }: ContactCardProps) {
           <div
             ref={cardRef}
             style={{ position: "absolute", top: pos.top, left: pos.left }}
-            className="z-50 bg-popover border rounded-lg shadow-lg p-3 w-[280px] animate-in fade-in-0 zoom-in-95"
+            className="edge z-50 w-[300px] bg-popover p-4 outline outline-1 outline-line"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold shrink-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-foreground font-cond text-xl font-medium text-background">
                 {getInitials(email)}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">
+                <p className="truncate text-sm font-bold">
                   {getDisplayName(email)}
                 </p>
                 <p className="text-xs text-muted-foreground truncate">
@@ -118,13 +118,13 @@ export function ContactCard({ email, children }: ContactCardProps) {
                 </p>
               </div>
             </div>
-            <div className="mt-2 pt-2 border-t">
+            <div className="mt-3 border-t pt-2">
               <button
                 onClick={handleCopy}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground w-full px-1 py-1 rounded hover:bg-muted transition-colors"
+                className="flex items-center gap-2 text-xs lowercase text-muted-foreground hover:text-foreground w-full px-1 py-1.5 hover:bg-plate-2 transition-colors"
               >
                 {copied ? (
-                  <Check className="h-3 w-3 text-green-600" />
+                  <Check className="h-3 w-3 text-success" />
                 ) : (
                   <Copy className="h-3 w-3" />
                 )}

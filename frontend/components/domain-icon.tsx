@@ -1,6 +1,6 @@
 "use client";
 
-import { cn, getInitials, getDomainColor } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 
 interface DomainIconProps {
   domain: string;
@@ -14,9 +14,9 @@ interface DomainIconProps {
 }
 
 const sizeClasses = {
-  sm: "h-8 w-8 text-xs",
-  md: "h-12 w-12 text-base",
-  lg: "h-16 w-16 text-xl",
+  sm: "h-8 w-8 text-sm",
+  md: "h-11 w-11 text-xl",
+  lg: "h-16 w-16 text-3xl",
 };
 
 export function DomainIcon({
@@ -40,37 +40,35 @@ export function DomainIcon({
       <button
         onClick={onClick}
         className={cn(
-          "flex items-center justify-center font-semibold text-white transition-[border-radius,opacity] duration-150",
-          getDomainColor(domain),
+          "flex items-center justify-center font-cond font-medium uppercase leading-none tracking-wide transition-colors duration-150",
           sizeClasses[size],
-          degraded ? "opacity-50 saturate-50" : workspace && "opacity-70 hover:opacity-100 focus-visible:opacity-100",
-          active ? "rounded-2xl ring-2 ring-foreground ring-offset-2 ring-offset-background" : "rounded-[24px] hover:rounded-2xl"
+          active
+            ? "bg-foreground text-background"
+            : workspace
+              ? "bg-plate text-muted-foreground hover:bg-line hover:text-foreground"
+              : "bg-plate-2 text-foreground hover:bg-line",
+          degraded && !active && "text-muted-foreground",
+          status === "disconnected" && !active && "line-through"
         )}
         title={domain + statusLabel + (workspace ? ` · ${workspace}` : "")}
       >
         {getInitials(domain)}
       </button>
 
-      {/* Status dot: disconnected wins over pending, which wins over unread */}
+      {/* Status mark: disconnected wins over pending, which wins over unread */}
       {status === "disconnected" ? (
         <div
-          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-destructive rounded-full border-2 border-background"
+          className="absolute -bottom-1 -right-1 h-3 w-3 border-2 border-background bg-destructive"
           aria-label={`${domain} is disconnected`}
         />
       ) : status === "pending" ? (
         <div
-          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-amber-500 rounded-full border-2 border-background"
+          className="absolute -bottom-1 -right-1 h-3 w-3 border-2 border-background bg-warning"
           aria-label={`${domain} is pending verification`}
         />
       ) : hasUnread ? (
-        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-red-500 rounded-full border-2 border-background" />
+        <div className="absolute -right-1 -top-1 h-3.5 w-3.5 border-2 border-background bg-ink" />
       ) : null}
-
-      {/* Tooltip */}
-      <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-2 py-1 bg-foreground text-background text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-50">
-        {domain}
-        {statusLabel}
-      </div>
     </div>
   );
 }

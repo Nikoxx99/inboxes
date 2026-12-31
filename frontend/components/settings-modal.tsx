@@ -100,10 +100,10 @@ function JobsPanel() {
 
   const statusColor = (s: string) => {
     switch (s) {
-      case "completed": return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
-      case "failed": return "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400";
-      case "pending": return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
-      case "processing": return "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400";
+      case "completed": return "bg-plate-2 text-success";
+      case "failed": return "bg-plate-2 text-destructive";
+      case "pending": return "bg-plate-2 text-warning";
+      case "processing": return "bg-plate-2 text-foreground";
       default: return "bg-muted text-muted-foreground";
     }
   };
@@ -138,10 +138,10 @@ function JobsPanel() {
         {jobs.length === 0 ? (
           <p className="text-sm text-muted-foreground">No jobs found.</p>
         ) : (
-          <div className="border rounded-md overflow-hidden">
+          <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-muted/50 text-left">
+                <tr className="text-left text-muted-foreground">
                   <th className="px-3 py-2 font-medium">Type</th>
                   <th className="px-3 py-2 font-medium">Status</th>
                   <th className="px-3 py-2 font-medium">Attempts</th>
@@ -154,7 +154,7 @@ function JobsPanel() {
                   <tr key={job.id} className="border-t">
                     <td className="px-3 py-2 font-mono text-xs">{job.job_type}</td>
                     <td className="px-3 py-2">
-                      <span className={cn("inline-block px-2 py-0.5 rounded text-xs font-medium", statusColor(job.status))}>
+                      <span className={cn("inline-block px-2 py-0.5 text-xs font-medium", statusColor(job.status))}>
                         {job.status}
                       </span>
                     </td>
@@ -212,7 +212,7 @@ function NotificationsCard() {
         <label className="flex items-center gap-3 cursor-pointer">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border"
+            className="h-4 w-4"
             checked={enabled}
             disabled={isIncognito}
             onChange={(e) => handleToggle(e.target.checked)}
@@ -223,15 +223,15 @@ function NotificationsCard() {
           </div>
         </label>
         {isIncognito && (
-          <p className="text-xs text-muted-foreground bg-muted rounded-md p-2">
+          <p className="text-xs text-muted-foreground bg-plate p-2.5">
             Desktop notifications are not available in incognito/private browsing mode. Open Inboxes in a regular browser window to enable them.
           </p>
         )}
         {denied && (
-          <div className="text-xs text-muted-foreground bg-muted rounded-md p-2 space-y-1">
+          <div className="text-xs text-muted-foreground bg-plate p-2.5 space-y-1">
             <p className="font-medium text-foreground">Notifications are blocked by your browser</p>
             <p>Click the lock icon (or tune icon) in your browser&apos;s address bar, find &quot;Notifications&quot;, and change it to &quot;Allow&quot;. Then reload the page.</p>
-            <p className="text-yellow-500">Note: if you&apos;re in an incognito window, notifications may not work - try a regular browser window instead.</p>
+            <p className="text-warning">Note: if you&apos;re in an incognito window, notifications may not work - try a regular browser window instead.</p>
           </div>
         )}
       </CardContent>
@@ -351,7 +351,7 @@ function BouncesCard() {
         ) : (
           <div className="space-y-2">
             {bounces.map((b) => (
-              <div key={b.id} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
+              <div key={b.id} className="flex items-center gap-3 border-t py-2.5 text-sm">
                 <span className="font-mono truncate">{b.address}</span>
                 <Badge variant="outline">{b.reason || "bounce"}</Badge>
                 <span className="ml-auto text-xs text-muted-foreground shrink-0">
@@ -388,7 +388,7 @@ function PrivacyCard() {
         <label className="flex items-center gap-3 cursor-pointer">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border"
+            className="h-4 w-4"
             checked={stripTrackingParams}
             onChange={(e) => updatePreference("stripTrackingParams", e.target.checked)}
           />
@@ -433,7 +433,7 @@ function ComposeCard({ initialUndoSeconds }: { initialUndoSeconds?: number }) {
         <label className="flex items-center gap-3 cursor-pointer">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border"
+            className="h-4 w-4"
             checked={warnNoSubject}
             onChange={(e) => updatePreference("warnNoSubject", e.target.checked)}
           />
@@ -448,7 +448,7 @@ function ComposeCard({ initialUndoSeconds }: { initialUndoSeconds?: number }) {
             <p className="text-xs text-muted-foreground">Hold each send for a few seconds so you can undo it</p>
           </div>
           <select
-            className="h-8 rounded-md border bg-background px-2 text-sm"
+            className="field h-10 px-3 text-sm"
             value={undoSeconds}
             aria-label="Undo send window"
             onChange={(e) => handleUndoChange(Number(e.target.value))}
@@ -615,7 +615,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="space-y-6">
       {error && (
-        <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">{error}</div>
+        <div role="alert" className="notice p-3 text-sm text-destructive">{error}</div>
       )}
 
       <Card>
@@ -630,7 +630,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
           <CardContent className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-2">
               <select
-                className="h-9 rounded-md border bg-background px-2 text-sm flex-1"
+                className="field h-10 px-3 text-sm flex-1"
                 value={ruleAliasId}
                 onChange={(e) => setRuleAliasId(e.target.value)}
                 aria-label="Alias to forward"
@@ -656,7 +656,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
             </div>
 
             {rules.length > 0 && (
-              <div className="divide-y rounded-md border">
+              <div className="divide-y border-y">
                 {rules.map((rule) => (
                   <div key={rule.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
                     <div className="min-w-0 text-sm">
@@ -667,7 +667,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                       <label className="flex items-center gap-1.5 text-xs cursor-pointer">
                         <input
                           type="checkbox"
-                          className="h-3.5 w-3.5"
+                          className="h-4 w-4"
                           checked={rule.enabled}
                           onChange={() => handleToggleRule(rule)}
                         />
@@ -703,7 +703,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
         <form onSubmit={handleSaveReply}>
           <CardContent className="space-y-3">
             <select
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              className="field h-10 w-full px-3 text-sm"
               value={arAliasId}
               onChange={(e) => {
                 setArAliasId(e.target.value);
@@ -728,7 +728,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
               maxLength={255}
             />
             <textarea
-              className="w-full min-h-[100px] rounded-md border bg-background px-3 py-2 text-sm"
+              className="w-full min-h-[100px] field px-3 py-2 text-sm"
               placeholder="Reply message..."
               value={arBody}
               onChange={(e) => setArBody(e.target.value)}
@@ -739,7 +739,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                 Starts (optional)
                 <input
                   type="datetime-local"
-                  className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm text-foreground"
+                  className="mt-1 field h-10 w-full px-3 text-sm text-foreground"
                   value={arStarts}
                   onChange={(e) => setArStarts(e.target.value)}
                 />
@@ -748,7 +748,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
                 Ends (optional)
                 <input
                   type="datetime-local"
-                  className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm text-foreground"
+                  className="mt-1 field h-10 w-full px-3 text-sm text-foreground"
                   value={arEnds}
                   onChange={(e) => setArEnds(e.target.value)}
                 />
@@ -765,7 +765,7 @@ function RulesTab({ isAdmin }: { isAdmin: boolean }) {
 
         {replies.length > 0 && (
           <CardContent>
-            <div className="divide-y rounded-md border">
+            <div className="divide-y border-y">
               {replies.map((r) => (
                 <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
                   <div className="min-w-0 text-sm">
@@ -1745,18 +1745,18 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-w-3xl p-0 overflow-hidden h-[min(600px,80vh)]"
+        className="h-[min(760px,88dvh)] max-w-5xl overflow-hidden p-0"
         onClose={() => onOpenChange(false)}
       >
-        <div className="flex h-full">
+        <div className="flex h-full flex-col md:flex-row">
           {/* Sidebar */}
-          <div className="w-[180px] border-r bg-muted/30 p-3 space-y-1 shrink-0">
-            <h3 className="font-semibold text-sm px-2 py-2">Settings</h3>
+          <div className="shrink-0 border-b p-3 md:w-[210px] md:border-b-0 md:border-r md:p-4">
+            <h3 className="title px-2 pb-3 text-2xl leading-tight">Settings</h3>
             <div
               role="tablist"
               aria-label="Settings"
               aria-orientation="vertical"
-              className="space-y-1"
+              className="flex overflow-x-auto md:block md:space-y-0.5"
               onKeyDown={(e) => {
                 const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
                 if (!keys.includes(e.key)) return;
@@ -1783,10 +1783,8 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                 tabIndex={activeTab === tab.key ? 0 : -1}
                 onClick={() => activateTab(tab.key)}
                 className={cn(
-                  "flex items-center gap-2 w-full rounded-md px-2 py-1.5 text-sm transition-colors",
-                  activeTab === tab.key
-                    ? "bg-accent text-accent-foreground font-medium"
-                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  "folder flex shrink-0 items-center gap-2.5 px-2.5 py-2 text-[13px] transition-colors md:w-full",
+                  activeTab !== tab.key && "text-muted-foreground hover:bg-plate-2 hover:text-foreground"
                 )}
               >
                 {tab.icon}
@@ -1802,7 +1800,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
             id={`panel-${activeTab}`}
             aria-labelledby={`tab-${activeTab}`}
             tabIndex={0}
-            className="flex-1 overflow-y-auto p-6"
+            className="settings-panel min-h-0 flex-1 overflow-y-auto bg-background px-4 pb-10 md:px-8"
           >
             {loading ? (
               <div className="flex items-center justify-center h-full">
@@ -1811,12 +1809,12 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
             ) : (
               <>
                 {error && (
-                  <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md mb-4">
+                  <div className="notice p-3 text-sm text-destructive mb-4">
                     {error}
                   </div>
                 )}
                 {success && (
-                  <div className="text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/40 p-3 rounded-md mb-4">
+                  <div className="text-sm notice text-success p-3 mb-4">
                     {success}
                   </div>
                 )}
@@ -1863,7 +1861,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
-                        <div className="rounded-md border">
+                        <div>
                           <TipTapEditor
                             content={signatureHtml}
                             onChange={(html) => setSignatureHtml(html)}
@@ -1938,7 +1936,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                       </CardHeader>
                       <CardContent className="space-y-4">
                         {syncError && (
-                          <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+                          <div className="notice p-3 text-sm text-destructive">
                             {syncError}
                           </div>
                         )}
@@ -1953,24 +1951,25 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                               <span>Importing...</span>
                               <span>{syncProgress.imported} / {syncProgress.total}</span>
                             </div>
-                            <div className="h-2 rounded-full bg-muted overflow-hidden">
+                            <div data-slot="progress-track">
                               <div
-                                className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
+                                data-slot="progress-indicator"
+                                  className="h-full bg-ink transition-all duration-300 ease-out"
                                 style={{ width: `${Math.round((syncProgress.imported / syncProgress.total) * 100)}%` }}
                               />
                             </div>
                           </div>
                         )}
                         {syncResult && (
-                          <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800/40 p-4 space-y-1">
-                            <p className="text-sm text-green-800 dark:text-green-400">
+                          <div className="notice text-success space-y-1 p-4">
+                            <p className="text-sm text-success">
                               Imported <strong>{syncResult.sent_count}</strong> sent and{" "}
                               <strong>{syncResult.received_count}</strong> received emails
                             </p>
-                            <p className="text-sm text-green-800 dark:text-green-400">
+                            <p className="text-sm text-success">
                               Created <strong>{syncResult.thread_count}</strong> threads
                             </p>
-                            <p className="text-sm text-green-800 dark:text-green-400">
+                            <p className="text-sm text-success">
                               Discovered <strong>{syncResult.address_count}</strong> addresses
                             </p>
                           </div>
@@ -2112,16 +2111,16 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
 
                     {/* Discovered domains from Resend */}
                     {isAdmin && discoveredDomains.length > 0 && (
-                      <Card className="border-amber-500/50 bg-amber-500/5">
+                      <Card>
                         <CardHeader>
-                          <CardTitle className="text-sm">Found in Resend</CardTitle>
+                          <CardTitle>Found in Resend</CardTitle>
                           <CardDescription>
                             These domains exist in your Resend account but haven&apos;t been added yet.
                           </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-2">
                           {discoveredDomains.map((dd) => (
-                            <div key={dd.id} className="flex items-center justify-between rounded-lg border border-amber-500/30 p-2">
+                            <div key={dd.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2.5">
                               <span className="text-sm font-medium">{dd.domain}</span>
                               <div className="flex gap-1">
                                 <Button size="sm" variant="outline" className="h-7 text-xs"
@@ -2167,18 +2166,18 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                             className="flex items-center gap-3 text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <div
-                              className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${
+                              className={`h-4 w-4 border flex items-center justify-center transition-colors ${
                                 visibleIds.size === allDomains.length
-                                  ? "bg-primary border-primary"
+                                  ? "border-ink bg-ink"
                                   : visibleIds.size > 0
-                                    ? "bg-primary border-primary"
+                                    ? "border-ink bg-ink"
                                     : "border-muted-foreground"
                               }`}
                             >
                               {visibleIds.size === allDomains.length ? (
-                                <Check className="h-3 w-3 text-primary-foreground" />
+                                <Check className="h-3 w-3 text-ink-letter" />
                               ) : visibleIds.size > 0 ? (
-                                <Minus className="h-3 w-3 text-primary-foreground" />
+                                <Minus className="h-3 w-3 text-ink-letter" />
                               ) : null}
                             </div>
                             <span>
@@ -2206,9 +2205,9 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                           const dnsRecords = Array.isArray(d.dns_records) ? d.dns_records as { type: string; name: string; value: string; status?: string }[] : [];
                           const needsVerify = d.status === "pending" || d.status === "disconnected";
                           return (
-                            <div key={d.id} className={`rounded-lg border p-3 space-y-2 transition-colors ${active ? "border-primary bg-primary/5" : "border-muted opacity-70"}`}>
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
+                            <div key={d.id} className={`space-y-2 border-t py-3 transition-opacity ${active ? "" : "opacity-60"}`}>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-3">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2223,12 +2222,12 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                     disabled={!isAdmin}
                                     className="shrink-0"
                                   >
-                                    <div className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${active ? "bg-primary border-primary" : "border-muted-foreground"}`}>
-                                      {active && <Check className="h-3 w-3 text-primary-foreground" />}
+                                    <div className={`h-4 w-4 border flex items-center justify-center transition-colors ${active ? "border-ink bg-ink" : "border-input"}`}>
+                                      {active && <Check className="h-3 w-3 text-ink-letter" />}
                                     </div>
                                   </button>
                                   <span className="font-medium text-sm">{d.domain}</span>
-                                  <Badge variant={d.status === "active" ? "default" : d.status === "verified" ? "secondary" : d.status === "disconnected" ? "destructive" : "outline"}>
+                                  <Badge variant={d.status === "active" ? "default" : d.status === "verified" ? "secondary" : d.status === "disconnected" ? "destructive" : "warning"}>
                                     {d.status}
                                   </Badge>
                                 </div>
@@ -2258,7 +2257,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                               </div>
                               {/* DNS records for unverified domains */}
                               {needsVerify && dnsRecords.length > 0 && (
-                                <div className="text-xs space-y-1 bg-muted/50 rounded p-2">
+                                <div className="text-xs space-y-1 bg-plate p-3">
                                   <p className="font-medium text-muted-foreground">DNS Records to configure:</p>
                                   <div className="overflow-x-auto">
                                     <table className="w-full text-left">
@@ -2328,7 +2327,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                       </CardHeader>
                       <form onSubmit={handleInvite}>
                         <CardContent className="space-y-4">
-                          <div className="grid grid-cols-2 gap-4">
+                          <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
                               <label className="text-sm font-medium">Email *</label>
                               <Input
@@ -2355,7 +2354,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                             <select
                               value={inviteRole}
                               onChange={(e) => setInviteRole(e.target.value)}
-                              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="h-10 w-full px-3 text-sm"
                             >
                               <option value="member">Member</option>
                               <option value="admin">Admin</option>
@@ -2393,14 +2392,14 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                             {orgUsers.filter((u) => u.status !== "disabled").map((u) => (
                               <div
                                 key={u.id}
-                                className="flex items-center justify-between py-3"
+                                className="flex flex-wrap items-center justify-between gap-3 py-3"
                               >
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-2">
                                     <span className="text-sm font-medium">
                                       {u.name || u.email}
                                     </span>
-                                    <Badge variant={u.role === "admin" ? "default" : "secondary"} className="text-xs">
+                                    <Badge variant={u.role === "admin" ? "secondary" : "outline"} className="text-xs">
                                       {u.role}
                                     </Badge>
                                     <Badge
@@ -2424,7 +2423,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                     <select
                                       value={u.role}
                                       onChange={(e) => handleChangeRole(u.id, e.target.value)}
-                                      className="h-7 text-xs rounded border border-input bg-transparent px-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                      className="h-8 px-2 text-xs"
                                     >
                                       <option value="member">Member</option>
                                       <option value="admin">Admin</option>
@@ -2521,8 +2520,8 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                   {a.name && <p className="text-xs text-muted-foreground">{a.name}</p>}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  {a.is_default && <Badge variant="default" className="text-xs">Default</Badge>}
-                                  {a.can_send_as && <Badge variant="secondary" className="text-xs">Can send</Badge>}
+                                  {a.is_default && <Badge variant="secondary" className="text-xs">Default</Badge>}
+                                  {a.can_send_as && <Badge variant="outline" className="text-xs">Can send</Badge>}
                                 </div>
                               </div>
                             ))}
@@ -2547,7 +2546,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                         <CardContent>
                           <div className="space-y-2">
                             {discoveredAddresses.map((addr) => (
-                              <div key={addr.id} className="flex items-center justify-between rounded-lg border p-3">
+                              <div key={addr.id} className="flex flex-wrap items-center justify-between gap-3 border-t py-3">
                                 <div className="space-y-0.5">
                                   <span className="text-sm font-medium">{addr.address}</span>
                                   <p className="text-xs text-muted-foreground">
@@ -2592,7 +2591,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                   value={newAliasDomain}
                                   onChange={(e) => setNewAliasDomain(e.target.value)}
                                   required
-                                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                  className="h-10 w-full px-3 text-sm"
                                 >
                                   <option value="">Domain...</option>
                                   {allDomains.map((d) => (
@@ -2646,7 +2645,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                               .filter((d) => aliases.some((a) => a.domain_id === d.id))
                               .map((domain) => (
                                 <div key={domain.id} className="py-3">
-                                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                                  <p className="mb-2 text-[13px] font-bold">
                                     {domain.domain}
                                   </p>
                                   <div className="space-y-2">
@@ -2655,7 +2654,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                       .map((alias) => {
                                         const isMyDefault = alias.users?.some((au) => au.user_id === user?.id && au.is_default);
                                         return (
-                                        <div key={alias.id} className="rounded-lg border p-3 space-y-2">
+                                        <div key={alias.id} className="space-y-2 border-t py-3">
                                           <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                               <button
@@ -2666,8 +2665,8 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                                 <Star className={cn(
                                                   "h-4 w-4",
                                                   isMyDefault
-                                                    ? "text-yellow-500 fill-yellow-500"
-                                                    : "text-muted-foreground/40 hover:text-yellow-500"
+                                                    ? "text-ink-text fill-ink-text"
+                                                    : "text-muted-foreground/40 hover:text-ink-text"
                                                 )} />
                                               </button>
                                               <span className="text-sm font-medium">{alias.address}</span>
@@ -2749,7 +2748,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                                                 <select
                                                   value={addUserAlias}
                                                   onChange={(e) => setAddUserAlias(e.target.value)}
-                                                  className="flex h-7 flex-1 rounded-md border border-input bg-transparent px-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                                  className="h-8 flex-1 px-2 text-xs"
                                                 >
                                                   <option value="">Add user...</option>
                                                   {orgUsers
@@ -3002,7 +3001,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                         <label className="flex items-center gap-3 cursor-pointer">
                           <input
                             type="checkbox"
-                            className="h-4 w-4 rounded border"
+                            className="h-4 w-4"
                             checked={policyForwarding}
                             onChange={(e) => handleTogglePolicy("forwarding_enabled", e.target.checked)}
                           />
@@ -3014,7 +3013,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                         <label className="flex items-center gap-3 cursor-pointer">
                           <input
                             type="checkbox"
-                            className="h-4 w-4 rounded border"
+                            className="h-4 w-4"
                             checked={policyExternal}
                             disabled={!policyForwarding}
                             onChange={(e) => handleTogglePolicy("external_forwarding_allowed", e.target.checked)}
@@ -3027,7 +3026,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                         <label className="flex items-center gap-3 cursor-pointer">
                           <input
                             type="checkbox"
-                            className="h-4 w-4 rounded border"
+                            className="h-4 w-4"
                             checked={policyAutoReply}
                             onChange={(e) => handleTogglePolicy("auto_reply_enabled", e.target.checked)}
                           />
@@ -3053,7 +3052,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                             <label className="flex items-center gap-3 cursor-pointer">
                               <input
                                 type="checkbox"
-                                className="h-4 w-4 rounded border"
+                                className="h-4 w-4"
                                 checked={autoPollEnabled}
                                 onChange={(e) => setAutoPollEnabled(e.target.checked)}
                               />
@@ -3096,7 +3095,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
 
                     {/* Danger zone */}
                     {user?.is_owner && (
-                      <Card className="border-destructive">
+                      <Card>
                         <CardHeader>
                           <CardTitle className="text-destructive">Danger Zone</CardTitle>
                           <CardDescription>
@@ -3110,7 +3109,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                             </Button>
                           ) : (
                             <div className="space-y-3 text-sm">
-                              <div className="bg-destructive/10 p-3 rounded-md space-y-1">
+                              <div className="bg-plate-2 p-3 space-y-1">
                                 <p className="font-medium text-destructive">This will immediately:</p>
                                 <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
                                   <li>Cancel your subscription</li>
@@ -3188,7 +3187,7 @@ export function SettingsModal({ open, onOpenChange, defaultTab }: SettingsModalP
                               />
                             </div>
                             {systemFromAddress && (
-                              <div className="rounded-md bg-muted p-3 text-sm">
+                              <div className="bg-plate p-3 text-sm">
                                 <span className="text-muted-foreground">Preview: </span>
                                 <span className="font-medium">
                                   {systemFromName

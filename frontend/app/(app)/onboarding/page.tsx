@@ -37,27 +37,27 @@ import {
 
 const IMPORT_TIPS = [
   {
-    icon: <Star className="h-5 w-5 text-yellow-500" />,
+    icon: <Star className="h-5 w-5 text-warning" />,
     title: "Star important threads",
     description: "Click the star icon on any thread to keep it at the top of your mind.",
   },
   {
-    icon: <Archive className="h-5 w-5 text-blue-500" />,
+    icon: <Archive className="h-5 w-5 text-ink-text" />,
     title: "Archive to stay organized",
     description: "Done with a conversation? Archive it to keep your inbox clean without losing it.",
   },
   {
-    icon: <Search className="h-5 w-5 text-green-500" />,
+    icon: <Search className="h-5 w-5 text-success" />,
     title: "Search across everything",
     description: "Use the search bar to find any email by subject, sender, or content.",
   },
   {
-    icon: <Mail className="h-5 w-5 text-purple-500" />,
+    icon: <Mail className="h-5 w-5 text-ink-text" />,
     title: "Compose from any view",
     description: "Hit the compose button to start a new email from anywhere in the app.",
   },
   {
-    icon: <Users className="h-5 w-5 text-orange-500" />,
+    icon: <Users className="h-5 w-5 text-ink-text" />,
     title: "Manage your team",
     description: "Invite team members and assign aliases so everyone can send from shared addresses.",
   },
@@ -65,11 +65,11 @@ const IMPORT_TIPS = [
 
 type Step = "connect" | "domains" | "sync" | "addresses";
 
-const STEPS: { key: Step; label: string; icon: React.ReactNode }[] = [
-  { key: "connect", label: "Connect Resend", icon: <Key className="h-4 w-4" /> },
-  { key: "domains", label: "Your Domains", icon: <Globe className="h-4 w-4" /> },
-  { key: "sync", label: "Import Emails", icon: <Download className="h-4 w-4" /> },
-  { key: "addresses", label: "Set Up Addresses", icon: <Users className="h-4 w-4" /> },
+const STEPS: { key: Step; label: string }[] = [
+  { key: "connect", label: "Connect" },
+  { key: "domains", label: "Domains" },
+  { key: "sync", label: "Import" },
+  { key: "addresses", label: "Addresses" },
 ];
 
 export default function OnboardingPage() {
@@ -264,57 +264,49 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="min-h-full bg-muted/30 flex items-start justify-center pt-16 p-4">
+    <div className="flex min-h-full items-start justify-center px-4 pb-16 pt-10 md:pt-16">
       <div className="w-full max-w-2xl space-y-8">
         {billingSuccess && (
-          <div className="bg-green-500/10 text-green-700 dark:text-green-400 text-sm text-center py-2 px-4 rounded-lg border border-green-500/20">
+          <div className="notice px-4 py-2 text-sm text-success">
             Subscription activated! You now have full access.
           </div>
         )}
         {/* Progress */}
-        <div className="flex items-center justify-center gap-2">
+        <ol className="grid grid-cols-4 gap-2">
           {STEPS.map((s, i) => (
-            <div key={s.key} className="flex items-center gap-2">
-              <div
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                  i < currentIdx
-                    ? "bg-primary text-primary-foreground"
-                    : i === currentIdx
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {i < currentIdx ? (
-                  <Check className="h-3 w-3" />
-                ) : (
-                  s.icon
-                )}
-                <span className="hidden sm:inline">{s.label}</span>
-              </div>
-              {i < STEPS.length - 1 && (
-                <ArrowRight className="h-3 w-3 text-muted-foreground" />
-              )}
-            </div>
+            <li
+              key={s.key}
+              aria-current={i === currentIdx ? "step" : undefined}
+              className={`title truncate border-b-[3px] pb-2 text-base leading-tight ${
+                i === currentIdx
+                  ? "border-ink"
+                  : i < currentIdx
+                    ? "border-foreground"
+                    : "border-line text-muted-foreground"
+              }`}
+            >
+              {s.label}
+            </li>
           ))}
-        </div>
+        </ol>
 
         {/* Webhook warning banner */}
         {webhookWarning && (
-          <div className="relative rounded-lg border border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-950/40 p-4 pr-10">
+          <div className="relative border-l-2 border-warning bg-plate p-4 pr-10">
             <button
               type="button"
               onClick={() => setWebhookWarning(null)}
-              className="absolute top-3 right-3 text-yellow-600 dark:text-yellow-400 hover:text-yellow-800 dark:hover:text-yellow-200"
+              className="absolute top-3 right-3 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
             <div className="flex gap-3">
-              <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <p className="text-sm font-medium text-yellow-800 dark:text-yellow-300">
+                <p className="text-sm font-medium text-warning">
                   Webhook not registered
                 </p>
-                <p className="text-sm text-yellow-700 dark:text-yellow-400">
+                <p className="text-sm text-warning">
                   {webhookWarning}
                 </p>
               </div>
@@ -335,7 +327,7 @@ export default function OnboardingPage() {
             <form onSubmit={handleConnect}>
               <CardContent className="space-y-4">
                 {error && (
-                  <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+                  <div className="notice p-3 text-sm text-destructive">
                     {error}
                   </div>
                 )}
@@ -387,18 +379,18 @@ export default function OnboardingPage() {
                   className="flex items-center gap-3 text-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <div
-                    className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${
+                    className={`h-4 w-4 border flex items-center justify-center transition-colors ${
                       selectedDomainIds.size === domains.length
-                        ? "bg-primary border-primary"
+                        ? "border-ink bg-ink"
                         : selectedDomainIds.size > 0
-                          ? "bg-primary border-primary"
-                          : "border-muted-foreground"
+                          ? "border-ink bg-ink"
+                          : "border-input"
                     }`}
                   >
                     {selectedDomainIds.size === domains.length ? (
-                      <Check className="h-3 w-3 text-primary-foreground" />
+                      <Check className="h-3 w-3 text-ink-letter" />
                     ) : selectedDomainIds.size > 0 ? (
-                      <Minus className="h-3 w-3 text-primary-foreground" />
+                      <Minus className="h-3 w-3 text-ink-letter" />
                     ) : null}
                   </div>
                   <span>
@@ -419,25 +411,25 @@ export default function OnboardingPage() {
                           return next;
                         })
                       }
-                      className={`flex w-full items-center justify-between rounded-lg border p-3 transition-colors ${
+                      className={`flex w-full flex-wrap items-center justify-between gap-2 border p-3 text-left transition-colors ${
                         selected
-                          ? "border-primary bg-primary/5"
-                          : "border-muted opacity-50"
+                          ? "border-line bg-background"
+                          : "border-line opacity-60"
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <div
-                          className={`h-4 w-4 rounded border flex items-center justify-center transition-colors ${
+                          className={`h-4 w-4 border flex items-center justify-center transition-colors ${
                             selected
-                              ? "bg-primary border-primary"
-                              : "border-muted-foreground"
+                              ? "border-ink bg-ink"
+                              : "border-input"
                           }`}
                         >
                           {selected && (
-                            <Check className="h-3 w-3 text-primary-foreground" />
+                            <Check className="h-3 w-3 text-ink-letter" />
                           )}
                         </div>
-                        <span className="font-medium">{d.domain}</span>
+                        <span className="break-all text-sm font-medium">{d.domain}</span>
                       </div>
                       <Badge
                         variant={
@@ -445,7 +437,7 @@ export default function OnboardingPage() {
                             ? "default"
                             : d.status === "verified"
                               ? "secondary"
-                              : "outline"
+                              : "warning"
                         }
                       >
                         {d.status}
@@ -482,7 +474,7 @@ export default function OnboardingPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {(error || syncError) && (
-                <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+                <div className="notice p-3 text-sm text-destructive">
                   {error || syncError}
                 </div>
               )}
@@ -504,9 +496,10 @@ export default function OnboardingPage() {
                       {syncProgress.imported} / {syncProgress.total}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-muted overflow-hidden">
+                  <div data-slot="progress-track">
                     <div
-                      className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
+                      data-slot="progress-indicator"
+                      className="h-full bg-ink transition-all duration-300 ease-out"
                       style={{
                         width: `${Math.round((syncProgress.imported / syncProgress.total) * 100)}%`,
                       }}
@@ -525,7 +518,7 @@ export default function OnboardingPage() {
 
               {/* Tips slideshow during import */}
               {!syncResult && (
-                <div className="rounded-lg border bg-muted/30 p-4">
+                <div className="bg-background p-4">
                   <div className="flex items-start gap-3 min-h-[56px]">
                     <div className="shrink-0 mt-0.5">
                       {IMPORT_TIPS[tipIndex].icon}
@@ -543,8 +536,9 @@ export default function OnboardingPage() {
                         key={i}
                         type="button"
                         onClick={() => setTipIndex(i)}
-                        className={`h-1.5 rounded-full transition-all ${
-                          i === tipIndex ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/30"
+                        aria-label={`Tip ${i + 1}`}
+                        className={`h-2 transition-all ${
+                          i === tipIndex ? "w-6 bg-ink" : "w-2 bg-line"
                         }`}
                       />
                     ))}
@@ -554,17 +548,17 @@ export default function OnboardingPage() {
 
               {/* Final result */}
               {syncResult && (
-                <div className="rounded-lg bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800/40 p-4 space-y-1">
-                  <p className="text-sm text-green-800 dark:text-green-400">
+                <div className="notice space-y-1 p-4 text-success">
+                  <p className="text-sm text-success">
                     Imported{" "}
                     <strong>{syncResult.sent_count}</strong> sent and{" "}
                     <strong>{syncResult.received_count}</strong> received emails
                   </p>
-                  <p className="text-sm text-green-800 dark:text-green-400">
+                  <p className="text-sm text-success">
                     Created{" "}
                     <strong>{syncResult.thread_count}</strong> threads
                   </p>
-                  <p className="text-sm text-green-800 dark:text-green-400">
+                  <p className="text-sm text-success">
                     Discovered{" "}
                     <strong>{syncResult.address_count}</strong> addresses
                   </p>
@@ -596,7 +590,7 @@ export default function OnboardingPage() {
             )}
             <CardContent>
               {error && (
-                <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md mb-4">
+                <div className="notice p-3 text-sm text-destructive mb-4">
                   {error}
                 </div>
               )}
@@ -609,7 +603,7 @@ export default function OnboardingPage() {
                   {discoveredAddresses.map((addr) => (
                     <div
                       key={addr.id}
-                      className="flex items-center justify-between rounded-lg border p-3"
+                      className="flex flex-wrap items-center justify-between gap-3 border-t py-3"
                     >
                       <div>
                         <p className="font-medium text-sm">{addr.address}</p>
@@ -628,10 +622,10 @@ export default function OnboardingPage() {
                                 [addr.id]: type,
                               }))
                             }
-                            className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
+                            className={`px-3 py-2 text-xs lowercase transition-colors ${
                               addressAssignments[addr.id] === type
-                                ? "bg-primary text-primary-foreground border-primary"
-                                : "hover:bg-muted"
+                                ? "bg-foreground font-bold text-background"
+                                : "bg-plate-2 hover:bg-line"
                             }`}
                           >
                             {type === "individual"

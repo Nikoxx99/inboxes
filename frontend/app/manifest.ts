@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Multi-tenant email client built on Resend",
     start_url: "/d",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#111111",
+    background_color: "#0a0a0a",
+    theme_color: "#0a0a0a",
     icons: [
       {
         src: "/icon-192.png",

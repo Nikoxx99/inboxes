@@ -3,7 +3,6 @@ import {
   formatRelativeTime,
   formatThreadTime,
   getInitials,
-  getDomainColor,
   validatePassword,
 } from "../utils";
 
@@ -105,40 +104,20 @@ describe("formatThreadTime", () => {
 });
 
 describe("getInitials", () => {
-  it('returns first char uppercased for "example.com"', () => {
-    expect(getInitials("example.com")).toBe("E");
+  it('returns two uppercase letters for "example.com"', () => {
+    expect(getInitials("example.com")).toBe("EX");
   });
 
-  it("returns first char uppercased for single-part domain", () => {
-    expect(getInitials("localhost")).toBe("L");
+  it("returns two uppercase letters for a single-part domain", () => {
+    expect(getInitials("localhost")).toBe("LO");
   });
 
   it("handles empty string", () => {
     expect(getInitials("")).toBe("");
   });
 
-  it("returns first char of subdomain for multi-part", () => {
-    expect(getInitials("mail.google.com")).toBe("M");
-  });
-});
-
-describe("getDomainColor", () => {
-  it("returns a string from the expected palette", () => {
-    const result = getDomainColor("example.com");
-    expect(result).toMatch(/^bg-\w+-500$/);
-  });
-
-  it("is deterministic", () => {
-    const a = getDomainColor("test.com");
-    const b = getDomainColor("test.com");
-    expect(a).toBe(b);
-  });
-
-  it("different domains can produce different colors", () => {
-    const colors = new Set(
-      ["a.com", "b.com", "c.com", "d.com", "e.com"].map(getDomainColor)
-    );
-    expect(colors.size).toBeGreaterThan(1);
+  it("uses the subdomain for multi-part", () => {
+    expect(getInitials("mail.google.com")).toBe("MA");
   });
 });
 

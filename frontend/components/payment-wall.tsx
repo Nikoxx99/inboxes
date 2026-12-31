@@ -87,7 +87,7 @@ export function PaymentWall() {
     return (
       <Dialog open={true} onOpenChange={() => {}}>
         <DialogContent className="sm:max-w-md">
-          <div className="flex flex-col items-center gap-4 py-4 text-center">
+          <div className="flex flex-col items-start gap-4">
             <Spinner className="h-6 w-6" />
             <p className="text-sm text-muted-foreground">
               Your payment is being processed...
@@ -101,11 +101,8 @@ export function PaymentWall() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="sm:max-w-md">
-        <div className="flex flex-col items-center gap-4 py-4 text-center">
-          <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <CreditCard className="h-6 w-6 text-primary" />
-          </div>
-          <h2 className="text-lg font-semibold">
+        <div className="flex flex-col items-start gap-4">
+          <h2 className="title text-2xl leading-tight">
             {billing?.plan === "past_due"
               ? "Payment Failed"
               : billing?.read_only
