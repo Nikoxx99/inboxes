@@ -31,8 +31,6 @@ import {
   Settings,
   Plus,
   X,
-  Sun,
-  Moon,
   LogOut,
   Tag,
   WifiOff,
@@ -90,6 +88,7 @@ function DroppableLabelButton({
   return (
     <button
       ref={setNodeRef}
+      type="button"
       onClick={onClick}
       onPointerEnter={onIntent}
       aria-current={isActive ? "page" : undefined}
@@ -101,7 +100,7 @@ function DroppableLabelButton({
       )}
     >
       {icon}
-      <span className="flex-1 text-left">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count > 0 && (
         <span className="text-xs font-bold tabular-nums">
           {count}
@@ -120,8 +119,19 @@ function OfflineBanner({ className }: { className?: string }) {
     function onClickOutside(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setShowInfo(false);
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowInfo(false);
+      }
+    }
     document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [showInfo]);
 
   return (
@@ -129,9 +139,11 @@ function OfflineBanner({ className }: { className?: string }) {
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span className="flex-1">Offline</span>
       <button
+        type="button"
         onClick={() => setShowInfo((v) => !v)}
         className="flex h-5 w-5 items-center justify-center hover:text-foreground"
         aria-label="More info"
+        aria-expanded={showInfo}
       >
         <Info className="h-3 w-3" />
       </button>
@@ -275,8 +287,13 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
 
   // Extract label from path: /d/{domainId}/{label}/... → label is segments[3]
   const segments = pathname.split("/");
-  const labelSegment = segments[3] || "inbox";
-  const currentLabel = LABELS.some((f) => f.key === labelSegment) ? labelSegment : labelSegment;
+  const rawLabelSegment = segments[3] || "inbox";
+  let currentLabel = rawLabelSegment;
+  try {
+    currentLabel = decodeURIComponent(rawLabelSegment);
+  } catch {
+    currentLabel = rawLabelSegment;
+  }
 
   function handleOpenInbox(workspaceId: string, inboxId?: string) {
     openInbox(workspaceId, inboxId);
@@ -285,15 +302,18 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
 
   function navigateToLabel(label: string) {
     if (!activeDomain) return;
-    router.push(`/d/${activeDomain.id}/${label}`);
+    router.push(`/d/${activeDomain.id}/${encodeURIComponent(label)}`);
     onCloseSidebar?.();
   }
 
   function prefetchLabel(label: string) {
-    if (activeDomain) router.prefetch(`/d/${activeDomain.id}/${label}`);
+    if (activeDomain) router.prefetch(`/d/${activeDomain.id}/${encodeURIComponent(label)}`);
   }
 
+  const loggingOutRef = useRef(false);
   async function handleLogout() {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
     try {
       await api.post("/api/auth/logout");
     } catch {
@@ -400,6 +420,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         <div className="flex items-stretch border-b shrink-0">
           {renderSwitcher("flex-1 min-w-0 border-b-0")}
           <button
+            type="button"
             onClick={onCloseSidebar}
             className="px-4 text-muted-foreground hover:text-foreground"
             aria-label="Close sidebar"
@@ -412,9 +433,11 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         <div className="flex items-center gap-2 px-4 py-3 border-b overflow-x-auto scrollbar-hide shrink-0">
           {renderStrip("horizontal")}
           <button
+            type="button"
             onClick={() => onOpenSettings("domains")}
             className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
+            aria-label="Add domain"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -423,6 +446,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         {/* Compose */}
         <div className="p-3 shrink-0">
           <button
+            type="button"
             onClick={() => { onCompose(); onCloseSidebar?.(); }}
             className="stamp flex h-12 w-full items-center justify-center gap-2.5 text-base"
           >
@@ -459,6 +483,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         {/* Theme toggle + Settings + Logout */}
         <div className="border-t p-2 shrink-0 space-y-px">
           <button
+            type="button"
             onClick={() => setTheme(nextTheme(theme))}
             className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
@@ -466,6 +491,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
             {themeLabel(theme)}
           </button>
           <button
+            type="button"
             onClick={() => { window.dispatchEvent(new CustomEvent("open-shortcuts-dialog")); onCloseSidebar?.(); }}
             className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
@@ -473,6 +499,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
             Keyboard shortcuts
           </button>
           <button
+            type="button"
             onClick={() => onOpenSettings()}
             className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
@@ -480,6 +507,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
             Settings
           </button>
           <button
+            type="button"
             onClick={handleLogout}
             className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-destructive transition-colors"
           >
@@ -500,9 +528,11 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
 
           {/* Add domain */}
           <button
+            type="button"
             onClick={() => onOpenSettings("domains")}
             className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
+            aria-label="Add domain"
           >
             <Plus className="h-5 w-5" />
           </button>
@@ -515,6 +545,7 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           {/* Compose button */}
           <div className="p-3">
             <button
+              type="button"
               onClick={onCompose}
               className="stamp flex h-10 w-full items-center justify-center gap-2.5 text-sm transition-transform active:translate-y-px"
             >

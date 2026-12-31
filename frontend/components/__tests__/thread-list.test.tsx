@@ -263,4 +263,32 @@ describe("ThreadList", () => {
     fireEvent.keyDown(row, { key: "Enter" });
     expect(mockPush).toHaveBeenCalledWith("/d/d1/archive/t1");
   });
+
+  it("prevents default on row Enter so document shortcuts do not also open another focused thread", () => {
+    const docShortcut = vi.fn((e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === "Enter") mockPush("/d/d1/inbox/t2");
+    });
+    document.addEventListener("keydown", docShortcut);
+    try {
+      render(
+        <ThreadList
+          {...baseProps}
+          threads={[mkThread("t1", "Row 1"), mkThread("t2", "Row 2")]}
+        />
+      );
+      const rows = screen.getAllByRole("listitem");
+      const event = new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      });
+      rows[0].dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(mockPush).toHaveBeenCalledTimes(1);
+      expect(mockPush).toHaveBeenCalledWith("/d/d1/inbox/t1");
+    } finally {
+      document.removeEventListener("keydown", docShortcut);
+    }
+  });
 });

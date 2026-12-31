@@ -125,6 +125,12 @@ export function ThreadToolbar({
   }, [orgId]);
 
   useEffect(() => {
+    if (!hasSelection && openMenu && openMenu !== "select") {
+      setOpenMenu(null);
+    }
+  }, [hasSelection, openMenu]);
+
+  useEffect(() => {
     if (!openMenu) return;
     function handleClick(e: MouseEvent) {
       if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
@@ -164,6 +170,7 @@ export function ThreadToolbar({
 
   useEffect(() => {
     function handleOpenMoveDialog() {
+      if (isPending) return;
       if (!hasSelection) {
         toast.info("Select a conversation first (press x)", { id: "move-no-selection" });
         return;
@@ -172,7 +179,7 @@ export function ThreadToolbar({
     }
     window.addEventListener("open-move-dialog", handleOpenMoveDialog);
     return () => window.removeEventListener("open-move-dialog", handleOpenMoveDialog);
-  }, [hasSelection]);
+  }, [hasSelection, isPending]);
 
   const start = total === 0 ? 0 : (page - 1) * limit + 1;
   const end = Math.min(page * limit, total);
@@ -384,7 +391,7 @@ export function ThreadToolbar({
                   <FolderInput className="h-4 w-4" />
                 </button>
                 {openMenu === "move" && (
-                  <div role="menu" className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px]">
+                  <div role="menu" className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px] max-w-[240px]">
                     {[
                       { key: "inbox", name: "Inbox" },
                       { key: "archive", name: "Archive" },
@@ -416,7 +423,7 @@ export function ThreadToolbar({
                           onBulkAction(`move:${l.name}`);
                           setOpenMenu(null);
                         }}
-                        className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
+                        className="w-full truncate text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground"
                       >
                         {l.name}
                       </button>
@@ -493,7 +500,7 @@ export function ThreadToolbar({
                   <Tag className="h-4 w-4" />
                 </button>
                 {openMenu === "label" && (
-                  <div role="menu" className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px]">
+                  <div role="menu" className="absolute top-full right-0 sm:left-0 sm:right-auto mt-1 z-50 edge bg-popover outline outline-1 outline-line py-1 min-w-[160px] max-w-[240px]">
                     {customLabels.length === 0 ? (
                       <div className="px-3 py-2 text-sm text-muted-foreground">No labels</div>
                     ) : (
@@ -510,10 +517,10 @@ export function ThreadToolbar({
                             }}
                             className="w-full text-left px-3 py-2 text-[13px] lowercase hover:bg-accent hover:text-accent-foreground flex items-center gap-2"
                           >
-                            <span className={cn("h-3 w-3 border flex items-center justify-center text-[10px]", allHaveLabel ? "border-ink bg-ink text-ink-letter" : "border-input")}>
+                            <span className={cn("h-3 w-3 shrink-0 border flex items-center justify-center text-[10px]", allHaveLabel ? "border-ink bg-ink text-ink-letter" : "border-input")}>
                               {allHaveLabel && "✓"}
                             </span>
-                            {l.name}
+                            <span className="truncate">{l.name}</span>
                           </button>
                         );
                       })

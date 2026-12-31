@@ -54,23 +54,6 @@ vi.mock("@/contexts/domain-context", () => ({
   }),
 }));
 
-// Mock thread-list context
-vi.mock("@/contexts/thread-list-context", () => ({
-  useThreadList: () => ({
-    threads,
-    selectedIds: new Set<string>(),
-    toggleSelect: mockToggleSelect,
-    handleBulkAction: mockHandleBulkAction,
-    handleRefresh: mockHandleRefresh,
-    focusedIndex: mockFocusedIndex,
-    setFocusedIndex: mockSetFocusedIndex,
-    handleStar: mockHandleStar,
-    handleAction: mockHandleAction,
-    label: "inbox" as const,
-    domainId: "d1",
-  }),
-}));
-
 // Mock keyboard shortcuts dialog
 vi.mock("@/components/keyboard-shortcuts-dialog", () => ({
   KeyboardShortcutsDialog: ({
@@ -87,14 +70,32 @@ vi.mock("@/components/keyboard-shortcuts-dialog", () => ({
     ) : null,
 }));
 
-import { KeyboardShortcuts } from "../keyboard-shortcuts";
+import { KeyboardShortcuts, setThreadListShortcutController } from "../keyboard-shortcuts";
+
+function registerController(focusedIndex = mockFocusedIndex) {
+  setThreadListShortcutController({
+    threads,
+    selectedIds: new Set<string>(),
+    toggleSelect: mockToggleSelect,
+    handleBulkAction: mockHandleBulkAction,
+    handleRefresh: mockHandleRefresh,
+    focusedIndex,
+    setFocusedIndex: mockSetFocusedIndex,
+    handleStar: mockHandleStar,
+    handleAction: mockHandleAction,
+    label: "inbox",
+    domainId: "d1",
+  });
+}
 
 describe("KeyboardShortcuts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFocusedIndex = 0;
+    registerController(0);
   });
   afterEach(() => {
+    setThreadListShortcutController(null);
     cleanup();
   });
 
@@ -105,21 +106,21 @@ describe("KeyboardShortcuts", () => {
   });
 
   it("k moves focus up", () => {
-    mockFocusedIndex = 1;
+    registerController(1);
     render(<KeyboardShortcuts onCompose={mockOnCompose} />);
     fireEvent.keyDown(document, { key: "k" });
     expect(mockSetFocusedIndex).toHaveBeenCalledWith(0);
   });
 
   it("j clamps to last thread", () => {
-    mockFocusedIndex = 2; // last thread index
+    registerController(2); // last thread index
     render(<KeyboardShortcuts onCompose={mockOnCompose} />);
     fireEvent.keyDown(document, { key: "j" });
     expect(mockSetFocusedIndex).toHaveBeenCalledWith(2);
   });
 
   it("k clamps to first thread", () => {
-    mockFocusedIndex = 0;
+    registerController(0);
     render(<KeyboardShortcuts onCompose={mockOnCompose} />);
     fireEvent.keyDown(document, { key: "k" });
     expect(mockSetFocusedIndex).toHaveBeenCalledWith(0);

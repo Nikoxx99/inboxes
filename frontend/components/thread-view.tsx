@@ -57,11 +57,14 @@ export function formatSenderName(email: string): string {
 }
 
 function TrashCountdown({ expiresAt }: { expiresAt: string }) {
-  const [days, setDays] = useState(() => Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))));
+  const computeDays = (iso: string) =>
+    Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+  const [days, setDays] = useState(() => computeDays(expiresAt));
   useEffect(() => {
+    setDays(computeDays(expiresAt));
     const timer = setInterval(() => {
-      setDays(Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))));
-    }, 60 * 60 * 1000); // Update every hour
+      setDays(computeDays(expiresAt));
+    }, 60 * 60 * 1000);
     return () => clearInterval(timer);
   }, [expiresAt]);
 
@@ -76,7 +79,6 @@ function TrashCountdown({ expiresAt }: { expiresAt: string }) {
 
 export function ThreadView({
   threadId,
-  domainId,
   label,
   onBack,
 }: ThreadViewProps) {
@@ -84,7 +86,6 @@ export function ThreadView({
   const { activeDomain } = useDomains();
   const { openCompose } = useEmailWindow();
   const { stripTrackingParams } = usePreferences();
-  const qc = useQueryClient();
   const lastMessageRef = useRef<HTMLDivElement>(null);
   const subjectRef = useRef<HTMLHeadingElement>(null);
   const [subjectInView, setSubjectInView] = useState(true);
@@ -93,51 +94,24 @@ export function ThreadView({
   const starMutation = useStarThread();
   const muteMutation = useMuteThread();
   const actionMutation = useThreadAction();
+  // Dedicated instance so opening an unread thread does not disable toolbar buttons.
+  const { mutate: markRead } = useThreadAction();
   const isBusy = starMutation.isPending || muteMutation.isPending || actionMutation.isPending;
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  // Mark as read on first load — optimistically update cache so list reflects immediately
+  // Reset per-thread UI state when threadId changes (must run before mark-as-read).
+  useEffect(() => {
+    markedReadRef.current = null;
+    setSubjectInView(true);
+  }, [threadId]);
+
+  // Mark as read once per opened thread.
   useEffect(() => {
     if (thread && thread.unread_count > 0 && markedReadRef.current !== threadId) {
       markedReadRef.current = threadId;
-      // Optimistic: update thread list cache before API responds
-      qc.setQueriesData<{ threads: Array<{ id: string; unread_count: number }>; total: number }>(
-        { queryKey: queryKeys.threads.lists() },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            threads: old.threads.map((t) =>
-              t.id === threadId ? { ...t, unread_count: 0 } : t
-            ),
-          };
-        }
-      );
-      // Optimistic: update thread detail cache too
-      qc.setQueryData<Thread>(
-        queryKeys.threads.detail(threadId),
-        (old) => (old ? { ...old, unread_count: 0 } : old)
-      );
-      // Optimistic: take the thread out of the inbox count. A count requested
-      // before this read would put it back, so drop it.
-      if (hasLabel(thread, "inbox") && !hasLabel(thread, "trash") && !hasLabel(thread, "spam")) {
-        void qc.cancelQueries({ queryKey: queryKeys.domains.unreadCounts(), exact: true });
-        qc.setQueryData<Record<string, number>>(queryKeys.domains.unreadCounts(), (old) => {
-          if (!old) return old;
-          const current = old[domainId] || 0;
-          return { ...old, [domainId]: Math.max(0, current - thread.unread_count) };
-        });
-      }
-      api.patch(`/api/threads/${threadId}/read`)
-        .then(() => qc.invalidateQueries({ queryKey: queryKeys.domains.unreadCounts() }))
-        .catch(() => toast.error("Failed to mark as read"));
+      markRead({ threadId, action: "read" });
     }
-  }, [thread, threadId, domainId, qc]);
-
-  // Reset state when threadId changes
-  useEffect(() => {
-    markedReadRef.current = null;
-  }, [threadId]);
+  }, [thread, threadId, markRead]);
 
   // The bar names the conversation once its title scrolls away.
   useEffect(() => {
@@ -151,14 +125,13 @@ export function ThreadView({
     return () => observer.disconnect();
   }, [thread?.id]);
 
-  // Scroll to the last message when thread loads
+  // Scroll to the last message when thread loads.
   useEffect(() => {
-    if (thread?.emails?.length) {
-      // Small delay to let DOM render
-      requestAnimationFrame(() => {
-        lastMessageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
+    if (!thread?.emails?.length) return;
+    const raf = requestAnimationFrame(() => {
+      lastMessageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [threadId, thread?.emails?.length]);
 
   if (isLoading) {
@@ -394,6 +367,7 @@ export function ThreadView({
           variant="outline"
           size="sm"
           className="h-9 px-4 text-[13px]"
+          disabled={!lastEmail}
           onClick={() => lastEmail && handleReply(lastEmail, "reply")}
         >
           <Reply className="h-3 w-3 mr-1.5" />
@@ -403,6 +377,7 @@ export function ThreadView({
           variant="outline"
           size="sm"
           className="h-9 px-4 text-[13px]"
+          disabled={!lastEmail}
           onClick={() => lastEmail && handleReply(lastEmail, "replyAll")}
         >
           <ReplyAll className="h-3 w-3 mr-1.5" />
@@ -412,6 +387,7 @@ export function ThreadView({
           variant="outline"
           size="sm"
           className="h-9 px-4 text-[13px]"
+          disabled={!lastEmail}
           onClick={() => lastEmail && handleReply(lastEmail, "forward")}
         >
           <Forward className="h-3 w-3 mr-1.5" />

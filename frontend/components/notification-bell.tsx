@@ -85,6 +85,7 @@ export function NotificationBell() {
   // highlight survives the immediate mark-all-read.
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
   const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const qc = useQueryClient();
   const { subscribe } = useNotifications();
 
@@ -109,7 +110,12 @@ export function NotificationBell() {
       if (!panelRef.current?.contains(e.target as Node)) setOpen(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     }
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -152,7 +158,11 @@ export function NotificationBell() {
   return (
     <div className="relative" ref={panelRef}>
       <button
+        ref={triggerRef}
+        type="button"
         onClick={toggleOpen}
+        aria-expanded={open}
+        aria-haspopup="true"
         className="relative p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
         title="Notifications"
         aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
@@ -165,7 +175,7 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="absolute top-full right-0 edge z-50 max-h-96 w-96 bg-popover outline outline-1 outline-line overflow-y-auto">
+        <div className="absolute top-full right-0 edge z-50 max-h-96 w-96 max-w-[calc(100vw-2rem)] bg-popover outline outline-1 outline-line overflow-y-auto">
           <div className="title border-b px-4 py-3 text-lg leading-tight">
             Notifications
           </div>
@@ -179,7 +189,7 @@ export function NotificationBell() {
                 <li
                   key={evt.id}
                   className={`flex items-start gap-2.5 px-4 py-3 text-xs border-b last:border-b-0 ${
- freshIds.has(evt.id) ? "bg-plate-2" : ""
+                    freshIds.has(evt.id) ? "bg-plate-2" : ""
                   }`}
                 >
                   <span className="mt-0.5">{eventIcon(evt)}</span>

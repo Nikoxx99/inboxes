@@ -47,15 +47,25 @@ const mockThread: Thread & { emails: Email[] } = {
 };
 
 let mockThreadData: (Thread & { emails: Email[] }) | null = mockThread;
+let threadActionInstances: Array<{ mutate: ReturnType<typeof vi.fn>; isPending: boolean }> = [];
+let markReadPending = false;
 
 vi.mock("@/hooks/use-threads", () => ({
   useThread: () => ({
     data: mockThreadData,
     isLoading: false,
   }),
-  useStarThread: () => ({ mutate: vi.fn() }),
-  useMuteThread: () => ({ mutate: vi.fn() }),
-  useThreadAction: () => ({ mutate: vi.fn(), isPending: false }),
+  useStarThread: () => ({ mutate: vi.fn(), isPending: false }),
+  useMuteThread: () => ({ mutate: vi.fn(), isPending: false }),
+  useThreadAction: () => {
+    const idx = threadActionInstances.length;
+    const inst = {
+      mutate: vi.fn(),
+      isPending: idx === 1 ? markReadPending : false,
+    };
+    threadActionInstances.push(inst);
+    return inst;
+  },
 }));
 
 vi.mock("@/contexts/domain-context", () => ({
@@ -187,6 +197,8 @@ describe("ThreadView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockThreadData = { ...mockThread };
+    threadActionInstances = [];
+    markReadPending = false;
   });
   afterEach(() => {
     cleanup();
@@ -404,5 +416,27 @@ describe("ThreadView", () => {
     };
     render(<ThreadView threadId="t1" domainId="d1" />);
     expect(screen.getByText("Bcc: you")).toBeInTheDocument();
+  });
+
+  it("marks an unread thread read once through its own useThreadAction without disabling toolbar actions", () => {
+    markReadPending = true;
+    mockThreadData = {
+      ...mockThread,
+      unread_count: 2,
+    };
+    const { rerender } = render(<ThreadView threadId="t1" domainId="d1" label="inbox" />);
+
+    expect(threadActionInstances.length).toBeGreaterThanOrEqual(2);
+    const markReadCalls = threadActionInstances.flatMap((inst) => inst.mutate.mock.calls);
+    expect(markReadCalls).toEqual([[{ threadId: "t1", action: "read" }]]);
+
+    // Toolbar buttons stay enabled while mark-as-read is pending
+    expect(screen.getByTitle("Archive")).not.toBeDisabled();
+
+    // Re-rendering the same thread must not call mark-as-read again
+    const countBefore = markReadCalls.length;
+    rerender(<ThreadView threadId="t1" domainId="d1" label="inbox" />);
+    const countAfter = threadActionInstances.flatMap((inst) => inst.mutate.mock.calls).length;
+    expect(countAfter).toBe(countBefore);
   });
 });

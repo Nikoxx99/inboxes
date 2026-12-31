@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ThreadListProvider } from "@/contexts/thread-list-context";
 import { useUnreadBadge } from "@/hooks/use-unread-badge";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/lib/api";
@@ -128,18 +127,24 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
   const isSearching = searchQuery.length > 0;
   const activeThreads = isSearching ? searchResults : threads;
+  const activeThreadsRef = useRef(activeThreads);
+  activeThreadsRef.current = activeThreads;
+  const updateParamsRef = useRef(updateParams);
+  updateParamsRef.current = updateParams;
+  const selectedThreadIdRef = useRef(selectedThreadId);
+  selectedThreadIdRef.current = selectedThreadId;
 
   const threadIds = useMemo(() => activeThreads.map((t) => t.id), [activeThreads]);
   const selection = useThreadSelection(threadIds);
   const clearSelectionRef = useRef(selection.clearSelection);
   clearSelectionRef.current = selection.clearSelection;
 
-  const starMutation = useStarThread();
-  const actionMutation = useThreadAction();
+  const { mutate: starMutate } = useStarThread();
+  const { mutate: actionMutate } = useThreadAction();
   const bulkMutation = useBulkAction();
 
   const { connected: wsConnected } = useNotifications();
-  const { startSync, isRunning: syncRunning, isComplete: syncComplete, result: syncResult } = useSyncJob();
+  const { startSync, isRunning: syncRunning, isComplete: syncComplete } = useSyncJob();
   const { data: meData } = useQuery({
     queryKey: queryKeys.users.me(),
     queryFn: () => api.get<{ has_webhook: boolean }>("/api/users/me"),
@@ -212,35 +217,35 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
   const handleStar = useCallback(
     (threadId: string) => {
-      const thread = activeThreads.find((t) => t.id === threadId);
-      starMutation.mutate({ threadId, starred: !thread?.labels?.includes("starred") });
+      const thread = activeThreadsRef.current.find((t) => t.id === threadId);
+      starMutate({ threadId, starred: !thread?.labels?.includes("starred") });
     },
-    [starMutation, activeThreads]
+    [starMutate]
   );
 
   const handleAction = useCallback(
     (threadId: string, action: string) => {
-      actionMutation.mutate({ threadId, action });
+      actionMutate({ threadId, action });
       // Close reading pane when thread is moved/archived/trashed
       const closingActions = ["archive", "trash", "spam", "delete"];
-      if ((closingActions.includes(action) || action.startsWith("move:")) && threadId === selectedThreadId) {
-        updateParams({ thread: null });
+      if (
+        (closingActions.includes(action) || action.startsWith("move:")) &&
+        threadId === selectedThreadIdRef.current
+      ) {
+        updateParamsRef.current({ thread: null });
       }
     },
-    [actionMutation, selectedThreadId, updateParams]
+    [actionMutate]
   );
 
-  const handleThreadClick = useCallback(
-    (threadId: string) => {
-      // Save scroll position before opening thread
-      if (listScrollRef.current) {
-        scrollPositionRef.current = listScrollRef.current.scrollTop;
-      }
-      // Push, so browser Back closes the reading pane
-      updateParams({ thread: threadId }, true);
-    },
-    [updateParams]
-  );
+  const handleThreadClick = useCallback((threadId: string) => {
+    // Save scroll position before opening thread
+    if (listScrollRef.current) {
+      scrollPositionRef.current = listScrollRef.current.scrollTop;
+    }
+    // Push, so browser Back closes the reading pane
+    updateParamsRef.current({ thread: threadId }, true);
+  }, []);
 
   // Restore scroll position when returning from thread view
   useEffect(() => {
@@ -582,7 +587,6 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               focusedIndex={focusedIndex}
               onToggleSelect={handleToggleSelect}
               onSelectClick={handleSelectClick}
-              onToggleSelectAll={handleToggleSelectAll}
               onStar={handleStar}
               onAction={handleAction}
               onThreadClick={handleThreadClick}
@@ -606,7 +610,6 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
                 focusedIndex={focusedIndex}
                 onToggleSelect={handleToggleSelect}
                 onSelectClick={handleSelectClick}
-                onToggleSelectAll={handleToggleSelectAll}
                 onStar={handleStar}
                 onAction={handleAction}
                 onThreadClick={handleThreadClick}
@@ -619,26 +622,24 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
   );
 
   return (
-    <ThreadListProvider value={shortcutController}>
-      <div className="h-full flex">
-        {/* List pane — hidden on mobile when a thread is selected */}
-        <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
-          {listPane}
-        </div>
-
-        {/* Detail pane — full-width on mobile */}
-        {selectedThreadId && (
-          <div className="flex-1 h-full overflow-hidden">
-            <ThreadView
-              key={selectedThreadId}
-              threadId={selectedThreadId}
-              domainId={domainId}
-              label={label}
-              onBack={() => updateParams({ thread: null })}
-            />
-          </div>
-        )}
+    <div className="h-full flex">
+      {/* List pane — hidden on mobile when a thread is selected */}
+      <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
+        {listPane}
       </div>
-    </ThreadListProvider>
+
+      {/* Detail pane — full-width on mobile */}
+      {selectedThreadId && (
+        <div className="flex-1 h-full overflow-hidden">
+          <ThreadView
+            key={selectedThreadId}
+            threadId={selectedThreadId}
+            domainId={domainId}
+            label={label}
+            onBack={() => updateParams({ thread: null })}
+          />
+        </div>
+      )}
+    </div>
   );
 }

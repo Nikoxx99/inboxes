@@ -6,7 +6,6 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { CreditCard } from "lucide-react";
 import type { BillingInfo, User } from "@/lib/types";
 
 export function PaymentWall() {
@@ -22,12 +21,14 @@ export function PaymentWall() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("billing") === "success") {
       setPolling(true);
+      let active = true;
       let attempts = 0;
       const maxAttempts = 15;
       const interval = setInterval(async () => {
         attempts++;
         try {
           const billing = await api.get<{ plan: string }>("/api/billing");
+          if (!active) return;
           if (billing.plan === "pro" || billing.plan === "active") {
             clearInterval(interval);
             setPolling(false);
@@ -39,25 +40,36 @@ export function PaymentWall() {
             return;
           }
         } catch { /* ignore */ }
-        if (attempts >= maxAttempts) {
+        if (active && attempts >= maxAttempts) {
           clearInterval(interval);
           setPolling(false);
         }
       }, 2000);
-      return () => clearInterval(interval);
+      return () => {
+        active = false;
+        clearInterval(interval);
+      };
     }
   }, []);
 
   useEffect(() => {
+    let active = true;
     function handlePaymentRequired() {
       // Don't show paywall while polling for checkout completion
       if (polling) return;
       setOpen(true);
-      api.get<User>("/api/users/me").then(setUser).catch(() => { toast.error("Failed to load user info"); });
-      api.get<BillingInfo>("/api/billing").then(setBilling).catch(() => {});
+      api.get<User>("/api/users/me")
+        .then((u) => { if (active) setUser(u); })
+        .catch(() => { if (active) toast.error("Failed to load user info"); });
+      api.get<BillingInfo>("/api/billing")
+        .then((b) => { if (active) setBilling(b); })
+        .catch(() => {});
     }
     window.addEventListener("payment-required", handlePaymentRequired);
-    return () => window.removeEventListener("payment-required", handlePaymentRequired);
+    return () => {
+      active = false;
+      window.removeEventListener("payment-required", handlePaymentRequired);
+    };
   }, [polling]);
 
   async function handleUpgrade() {
@@ -69,6 +81,8 @@ export function PaymentWall() {
       if (billing?.plan === "past_due") {
         // A failed payment is fixed in the Stripe portal, not with a new checkout
         const res = await api.post<{ url: string }>("/api/billing/portal");
+        const parsed = new URL(res.url);
+        if (parsed.protocol !== "https:") throw new Error("Invalid portal URL");
         window.location.href = res.url;
         return;
       }

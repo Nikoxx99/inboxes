@@ -8,14 +8,20 @@ export default function ThreadDetailPage() {
   const router = useRouter();
   const threadId = params.threadId as string;
   const domainId = params.domainId as string;
-  const label = params.label as string;
+  const rawLabel = params.label as string;
+  let label = rawLabel;
+  try {
+    label = decodeURIComponent(rawLabel);
+  } catch {
+    label = rawLabel;
+  }
 
   return (
     <ThreadView
       threadId={threadId}
       domainId={domainId}
       label={label}
-      onBack={() => router.push(`/d/${domainId}/${label}`)}
+      onBack={() => router.push(`/d/${domainId}/${encodeURIComponent(label)}`)}
     />
   );
 }

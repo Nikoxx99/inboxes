@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { cn, formatThreadTime } from "@/lib/utils";
 import { Star, Archive, Trash2, Mail, MailOpen, BellOff, CheckCircle2 } from "lucide-react";
@@ -18,7 +18,7 @@ interface ThreadListProps {
   focusedIndex: number;
   onToggleSelect: (id: string) => void;
   onSelectClick?: (id: string, index: number, shiftKey: boolean) => void;
-  onToggleSelectAll: () => void;
+  onToggleSelectAll?: () => void;
   onStar: (id: string) => void;
   onAction: (id: string, action: string) => void;
   onThreadClick?: (threadId: string) => void;
@@ -33,7 +33,6 @@ function UnreadMark() {
 interface ThreadRowProps {
   thread: Thread;
   index: number;
-  domainId: string;
   effectiveLabel: Label;
   showResolvedLabel: boolean;
   isSelected: boolean;
@@ -44,14 +43,13 @@ interface ThreadRowProps {
   onSelectClick?: (id: string, index: number, shiftKey: boolean) => void;
   onStar: (id: string) => void;
   onAction: (id: string, action: string) => void;
-  onThreadClick?: (threadId: string) => void;
+  onOpen: (threadId: string, effectiveLabel: Label) => void;
   compact: boolean;
 }
 
 const ThreadRow = memo(function ThreadRow({
   thread,
   index,
-  domainId,
   effectiveLabel,
   showResolvedLabel,
   isSelected,
@@ -62,10 +60,9 @@ const ThreadRow = memo(function ThreadRow({
   onSelectClick,
   onStar,
   onAction,
-  onThreadClick,
+  onOpen,
   compact,
 }: ThreadRowProps) {
-  const router = useRouter();
   const dragThreadIds = isSelected && multiDragIds ? multiDragIds : [thread.id];
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -82,10 +79,7 @@ const ThreadRow = memo(function ThreadRow({
         ? extractDisplayName(thread.last_sender)
         : extractSender(participants);
 
-  const openThread = () =>
-    onThreadClick
-      ? onThreadClick(thread.id)
-      : router.push(`/d/${domainId}/${encodeURIComponent(effectiveLabel)}/${thread.id}`);
+  const openThread = () => onOpen(thread.id, effectiveLabel);
 
   return (
     <div
@@ -97,6 +91,7 @@ const ThreadRow = memo(function ThreadRow({
       onClick={openThread}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target === e.currentTarget) {
+          e.preventDefault();
           openThread();
         }
       }}
@@ -300,6 +295,18 @@ export function ThreadList({
   onThreadClick,
   resolveLabel,
 }: ThreadListProps) {
+  const router = useRouter();
+  const handleOpen = useCallback(
+    (threadId: string, effectiveLabel: Label) => {
+      if (onThreadClick) {
+        onThreadClick(threadId);
+      } else {
+        router.push(`/d/${domainId}/${encodeURIComponent(effectiveLabel)}/${threadId}`);
+      }
+    },
+    [onThreadClick, router, domainId]
+  );
+
   const multiDragIds = useMemo(
     () => (selectedIds.size > 1 ? Array.from(selectedIds) : null),
     [selectedIds]
@@ -321,7 +328,6 @@ export function ThreadList({
             key={thread.id}
             thread={thread}
             index={index}
-            domainId={domainId}
             effectiveLabel={effectiveLabel}
             showResolvedLabel={Boolean(resolveLabel)}
             isSelected={isSelected}
@@ -332,7 +338,7 @@ export function ThreadList({
             onSelectClick={onSelectClick}
             onStar={onStar}
             onAction={onAction}
-            onThreadClick={onThreadClick}
+            onOpen={handleOpen}
             compact={compact}
           />
         );

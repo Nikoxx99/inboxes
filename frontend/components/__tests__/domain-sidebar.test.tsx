@@ -9,10 +9,13 @@ const mockOnCloseSidebar = vi.fn();
 const mockOpenInbox = vi.hoisted(() => vi.fn());
 const mockPrefetchInbox = vi.hoisted(() => vi.fn());
 
+let mockPathname = "/d/d1/inbox";
+let mockCustomLabels: { id: string; name: string }[] = [];
+
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush }),
-  usePathname: () => "/d/d1/inbox",
+  useRouter: () => ({ push: mockPush, prefetch: vi.fn() }),
+  usePathname: () => mockPathname,
 }));
 
 // Mock next-themes
@@ -61,7 +64,9 @@ vi.mock("@dnd-kit/utilities", () => ({
 // Mock @tanstack/react-query
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ setQueryData: vi.fn(), invalidateQueries: vi.fn() }),
-  useQuery: () => ({ data: undefined }),
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => ({
+    data: queryKey[0] === "labels" ? mockCustomLabels : undefined,
+  }),
 }));
 
 // Mock query-keys
@@ -171,6 +176,8 @@ describe("DomainSidebar", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockConnected = true;
+    mockPathname = "/d/d1/inbox";
+    mockCustomLabels = [];
   });
   afterEach(() => {
     cleanup();
@@ -382,5 +389,27 @@ describe("DomainSidebar", () => {
     expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
 
     vi.useRealTimers();
+  });
+
+  it("encodes custom labels in navigation and matches decoded active pathname", async () => {
+    mockCustomLabels = [{ id: "l1", name: "Work & Play" }];
+    mockPathname = "/d/d1/Work%20%26%20Play";
+    await act(async () => {
+      render(
+        <DomainSidebar
+          onCompose={mockOnCompose}
+          onOpenSettings={mockOnOpenSettings}
+        />
+      );
+    });
+
+    const buttons = screen.getAllByText("Work & Play");
+    const isActive = buttons.some(
+      (el) => el.closest("button")?.getAttribute("aria-current") === "page"
+    );
+    expect(isActive).toBe(true);
+
+    fireEvent.click(buttons[0]);
+    expect(mockPush).toHaveBeenCalledWith("/d/d1/Work%20%26%20Play");
   });
 });

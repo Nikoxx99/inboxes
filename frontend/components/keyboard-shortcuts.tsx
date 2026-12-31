@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDomains } from "@/contexts/domain-context";
-import { useThreadList } from "@/contexts/thread-list-context";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import type { Label, Thread } from "@/lib/types";
 
@@ -65,7 +64,6 @@ function hasOpenModal(): boolean {
 export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
   const router = useRouter();
   const { orgId, domains, activeDomain, workspaces, openInbox } = useDomains();
-  const contextThreadList = useThreadList();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
@@ -118,7 +116,13 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         e.preventDefault();
         const current = inboxes.findIndex((inbox) => inbox.id === activeDomain?.id);
         const step = e.key === "ArrowDown" ? 1 : -1;
-        const next = inboxes[(current + step + inboxes.length) % inboxes.length];
+        const nextIndex =
+          current === -1
+            ? step > 0
+              ? 0
+              : inboxes.length - 1
+            : (current + step + inboxes.length) % inboxes.length;
+        const next = inboxes[nextIndex];
         openInbox(next.workspaceId, next.id);
         return;
       }
@@ -137,7 +141,7 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         return;
       }
 
-      const threadList = contextThreadList ?? activeThreadListController;
+      const threadList = activeThreadListController;
 
       // Thread-list shortcuts (no modifier, only when a list is active)
       if (!isMeta && !e.altKey && threadList && activeDomain) {
@@ -277,7 +281,7 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [router, orgId, domains, activeDomain, workspaces, openInbox, onCompose, contextThreadList]);
+  }, [router, orgId, domains, activeDomain, workspaces, openInbox, onCompose]);
 
   return shortcutsOpen ? (
     <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
