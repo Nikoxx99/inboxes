@@ -175,7 +175,13 @@ vi.mock("lucide-react", () => {
   };
 });
 
-import { ThreadView } from "../thread-view";
+import {
+  ThreadView,
+  formatSenderName,
+  extractEmailAddress,
+  getReplyFromAddress,
+  getReplyRecipients,
+} from "../thread-view";
 
 describe("ThreadView", () => {
   beforeEach(() => {
@@ -329,5 +335,74 @@ describe("ThreadView", () => {
     expect(screen.getByText("(50KB)")).toBeInTheDocument();
     expect(screen.getByText("photo.png")).toBeInTheDocument();
     expect(screen.getByText("(100KB)")).toBeInTheDocument();
+  });
+
+  it("renders sender name once followed by the bare email address", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          from_address: "Mariana Ospina <mariana@cafetostado.example>",
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("Mariana Ospina")).toBeInTheDocument();
+    expect(screen.getByText("mariana@cafetostado.example")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Mariana Ospina <mariana@cafetostado.example>")
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses the first letter of the display name for quoted senders", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          from_address: '"Mariana Ospina" <mariana@cafetostado.example>',
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("M")).toBeInTheDocument();
+    expect(screen.queryByText('"')).not.toBeInTheDocument();
+  });
+
+  it("extracts bare addresses and excludes self on reply-all with display names", () => {
+    expect(formatSenderName('"Mariana Ospina" <mariana@cafetostado.example>')).toBe("Mariana Ospina");
+    expect(extractEmailAddress("Mariana Ospina <mariana@cafetostado.example>")).toBe("mariana@cafetostado.example");
+
+    const inboundEmail: Email = {
+      ...mockThread.emails[0],
+      direction: "inbound",
+      from_address: "Mariana Ospina <mariana@cafetostado.example>",
+      to_addresses: ["Nora <hola@test.com>", "Camilo <camilo@other.com>"],
+      cc_addresses: ["Ana <ana@other.com>", "Nora <HOLA@test.com>"],
+      bcc_addresses: [],
+    };
+    const fromAddr = getReplyFromAddress([inboundEmail], "test.com");
+    expect(fromAddr).toBe("hola@test.com");
+
+    const { defaultTo, defaultCc } = getReplyRecipients(inboundEmail, "replyAll", fromAddr);
+    expect(defaultTo).toEqual(["mariana@cafetostado.example"]);
+    expect(defaultCc).toEqual(["camilo@other.com", "ana@other.com"]);
+  });
+
+  it("renders Bcc: you when inbound BCC address includes a display name", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          direction: "inbound",
+          to_addresses: ["someone@other.com"],
+          bcc_addresses: ["Nora <hola@test.com>"],
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("Bcc: you")).toBeInTheDocument();
   });
 });

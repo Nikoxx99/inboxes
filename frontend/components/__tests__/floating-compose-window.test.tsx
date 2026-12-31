@@ -517,4 +517,42 @@ describe("FloatingComposeWindow", () => {
     const isEmpty = recipientInputs.some((el) => (el as HTMLInputElement).value === "");
     expect(isEmpty).toBe(true);
   });
+
+  it("mounts only a single TipTap editor instance", () => {
+    render(<FloatingComposeWindow />);
+    expect(screen.getAllByTestId("tiptap-editor")).toHaveLength(1);
+  });
+
+  it("keeps compose open and shows retry toast if draft save fails on close", async () => {
+    const { toast } = await import("sonner");
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("Network error"));
+    render(<FloatingComposeWindow />);
+
+    const subjectInput = screen.getByPlaceholderText("Subject");
+    fireEvent.change(subjectInput, { target: { value: "Unsaved draft" } });
+
+    const closeBtn = screen.getAllByLabelText("Close")[0];
+    fireEvent.click(closeBtn);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("Draft save failed"),
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Discard anyway" }),
+        })
+      );
+    });
+    expect(mockCloseCompose).not.toHaveBeenCalled();
+  });
+
+  it("Escape closes the schedule menu without closing compose", () => {
+    render(<FloatingComposeWindow />);
+    const scheduleBtn = screen.getAllByLabelText("Schedule send")[0];
+    fireEvent.click(scheduleBtn);
+    expect(screen.getAllByText("Tomorrow morning").length).toBeGreaterThan(0);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Tomorrow morning")).not.toBeInTheDocument();
+    expect(mockCloseCompose).not.toHaveBeenCalled();
+  });
 });

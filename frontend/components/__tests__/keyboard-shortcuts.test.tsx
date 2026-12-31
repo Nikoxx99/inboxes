@@ -257,4 +257,47 @@ describe("KeyboardShortcuts", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     window.removeEventListener("open-inbox-switcher", spy);
   });
+
+  it("ignores keys in select elements", () => {
+    const { container } = render(
+      <div>
+        <select>
+          <option value="a">A</option>
+        </select>
+        <KeyboardShortcuts onCompose={mockOnCompose} />
+      </div>
+    );
+    const select = container.querySelector("select")!;
+    fireEvent.keyDown(select, { key: "j" });
+    expect(mockSetFocusedIndex).not.toHaveBeenCalled();
+  });
+
+  it("ignores shortcuts while a modal dialog is open", () => {
+    render(
+      <div>
+        <div role="dialog" aria-modal="true">
+          <button>Inside dialog</button>
+        </div>
+        <KeyboardShortcuts onCompose={mockOnCompose} />
+      </div>
+    );
+    fireEvent.keyDown(document, { key: "e" });
+    fireEvent.keyDown(document, { key: "j" });
+    expect(mockHandleAction).not.toHaveBeenCalled();
+    expect(mockSetFocusedIndex).not.toHaveBeenCalled();
+  });
+
+  it("does not intercept Enter when focused on a button", () => {
+    const { getByText } = render(
+      <div>
+        <button>Toolbar action</button>
+        <KeyboardShortcuts onCompose={mockOnCompose} />
+      </div>
+    );
+    const btn = getByText("Toolbar action");
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    btn.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
 });

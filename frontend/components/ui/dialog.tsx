@@ -13,44 +13,44 @@ interface DialogProps {
 // Stack of open dialogs. Only the top dialog reacts to Escape, so a nested
 // confirm dialog no longer closes its parent with the same keypress.
 const dialogStack: symbol[] = [];
+let savedBodyOverflow: string | null = null;
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function Dialog({ open, onOpenChange, children }: DialogProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const idRef = React.useRef<symbol | null>(null);
+  const onOpenChangeRef = React.useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   React.useEffect(() => {
     if (!open) return;
 
     const id = Symbol("dialog");
-    idRef.current = id;
+    if (dialogStack.length === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
     dialogStack.push(id);
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
-    // Move focus into the dialog
     const container = containerRef.current;
     const focusables = () =>
       Array.from(container?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? []);
     const first = focusables()[0];
     first?.focus();
 
-    // Lock body scroll while any dialog is open
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
     function handleKeyDown(e: KeyboardEvent) {
-      // Only the top-most dialog handles keys
       if (dialogStack[dialogStack.length - 1] !== id) return;
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
         e.stopPropagation();
-        onOpenChange(false);
+        e.stopImmediatePropagation?.();
+        onOpenChangeRef.current(false);
         return;
       }
       if (e.key === "Tab") {
-        // Focus trap: cycle within the dialog
         const items = focusables();
         if (items.length === 0) return;
         const firstItem = items[0];
@@ -75,12 +75,13 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
       document.removeEventListener("keydown", handleKeyDown);
       const index = dialogStack.indexOf(id);
       if (index >= 0) dialogStack.splice(index, 1);
-      if (dialogStack.length === 0) {
-        document.body.style.overflow = prevOverflow;
+      if (dialogStack.length === 0 && savedBodyOverflow !== null) {
+        document.body.style.overflow = savedBodyOverflow;
+        savedBodyOverflow = null;
       }
       previouslyFocused?.focus?.();
     };
-  }, [open, onOpenChange]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -89,7 +90,7 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
       <div className="fixed inset-0 bg-background/80" data-slot="dialog-overlay" aria-hidden="true" />
       <div
         className="fixed inset-0 flex items-center justify-center p-4"
-        onClick={() => onOpenChange(false)}
+        onClick={() => onOpenChangeRef.current(false)}
       >
         {children}
       </div>
@@ -107,7 +108,7 @@ const DialogContent = React.forwardRef<
     role="dialog"
     aria-modal="true"
     className={cn(
-      "relative z-50 w-full max-w-lg bg-card p-6 ",
+      "relative z-50 w-full max-w-lg bg-card p-6",
       className
     )}
     onClick={(e) => e.stopPropagation()}
@@ -116,6 +117,7 @@ const DialogContent = React.forwardRef<
     {children}
     {onClose && (
       <button
+        type="button"
         onClick={onClose}
         aria-label="Close dialog"
         className="absolute right-4 top-4 p-1 text-muted-foreground transition-colors hover:text-foreground"
@@ -127,34 +129,4 @@ const DialogContent = React.forwardRef<
 ));
 DialogContent.displayName = "DialogContent";
 
-function DialogHeader({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col space-y-1.5 text-center sm:text-left",
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
-function DialogTitle({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLHeadingElement>) {
-  return (
-    <h2
-      data-slot="dialog-title"
-      className={cn(
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
-export { Dialog, DialogContent, DialogHeader, DialogTitle };
+export { Dialog, DialogContent };

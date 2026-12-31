@@ -15,7 +15,7 @@ import {
   Quote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import DOMPurify from "dompurify";
 import { sanitizeLinkNode } from "@/lib/sanitize-links";
 import {
@@ -123,16 +123,12 @@ export function TipTapEditor({
     },
   });
 
-  // Update content when prop changes (e.g. loading a draft). Never resync
-  // while the editor has focus: the parent echoes onChange output back into
-  // this prop, and setContent would rebuild the document and move the cursor
-  // mid-keystroke.
   useEffect(() => {
     if (!editor || content === undefined) return;
     if (editor.isFocused) return;
     if (editor.getHTML() === content) return;
     editor.commands.setContent(content || "");
-  }, [content]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editor, content]);
 
   const insertEmoji = useCallback(
     (emoji: string, from: number, to: number) => {
@@ -149,15 +145,30 @@ export function TipTapEditor({
   const popupActive = emojiState.active && emojiState.items.length > 0;
   popupActiveRef.current = popupActive;
 
+  const sanitizedQuotedHtml = useMemo(() => {
+    if (!quotedHtml) return "";
+    DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+      sanitizeLinkNode(node, stripTracking);
+    });
+    const clean = DOMPurify.sanitize(quotedHtml, {
+      ALLOWED_TAGS: ["p", "br", "strong", "em", "a", "div", "span", "blockquote"],
+      ALLOWED_ATTR: ["href", "target", "rel"],
+    });
+    DOMPurify.removeAllHooks();
+    return clean;
+  }, [quotedHtml, stripTracking]);
+
   // Compute popup position relative to editor wrapper
   const getPopupStyle = (): React.CSSProperties => {
     if (!popupActive || !editor || !editorWrapperRef.current) return { display: "none" };
     try {
       const coords = editor.view.coordsAtPos(emojiState.from);
       const wrapperRect = editorWrapperRef.current.getBoundingClientRect();
+      const maxLeft = Math.max(8, wrapperRect.width - 232);
+      const left = Math.min(Math.max(8, coords.left - wrapperRect.left), maxLeft);
       return {
         position: "absolute",
-        left: coords.left - wrapperRect.left,
+        left,
         top: coords.bottom - wrapperRect.top + 4,
         zIndex: 50,
       };
@@ -218,20 +229,10 @@ export function TipTapEditor({
             ))}
           </div>
         )}
-        {quotedHtml && (
+        {sanitizedQuotedHtml && (
           <div
             className="text-xs text-muted-foreground border-l-2 border-line pl-3 mx-4 mb-2 font-mail max-h-[200px] overflow-y-auto"
-            dangerouslySetInnerHTML={{
-              __html: (() => {
-                DOMPurify.addHook("afterSanitizeAttributes", (node) => { sanitizeLinkNode(node, stripTracking); });
-                const clean = DOMPurify.sanitize(quotedHtml, {
-                  ALLOWED_TAGS: ["p", "br", "strong", "em", "a", "div", "span", "blockquote"],
-                  ALLOWED_ATTR: ["href", "target", "rel"],
-                });
-                DOMPurify.removeAllHooks();
-                return clean;
-              })(),
-            }}
+            dangerouslySetInnerHTML={{ __html: sanitizedQuotedHtml }}
           />
         )}
       </div>
@@ -239,7 +240,6 @@ export function TipTapEditor({
       {/* Toolbar */}
       <div className="flex items-center gap-0.5 border-t px-2 py-2 shrink-0">
         {toolbarLeft}
-        {toolbarLeft && <div className="mx-1 h-5 w-px bg-line" />}
         <ToolbarButton
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -323,6 +323,8 @@ function ToolbarButton({
       type="button"
       onClick={onClick}
       title={title}
+      aria-label={title}
+      aria-pressed={active}
       className={cn(
         "p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-foreground",
         active && "bg-foreground text-background hover:bg-foreground hover:text-background"
