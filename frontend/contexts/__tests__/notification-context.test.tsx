@@ -47,7 +47,7 @@ function setup(cursor = 1) {
     vi.advanceTimersByTime(1000);
   });
   const second = Socket.sockets[1];
-  act(() => second.onopen?.());
+  act(() => { second.onopen?.(); });
   return { ids, result, second, unmount };
 }
 
