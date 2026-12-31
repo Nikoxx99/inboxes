@@ -106,7 +106,7 @@ vi.mock("dompurify", () => ({
   default: {
     sanitize: (html: string) => html,
     addHook: vi.fn(),
-    removeAllHooks: vi.fn(),
+    removeHook: vi.fn(),
   },
 }));
 

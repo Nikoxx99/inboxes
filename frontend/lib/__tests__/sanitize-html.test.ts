@@ -4,7 +4,7 @@ import { sanitizeEmailHtml } from "../sanitize-html";
 
 // DOMPurify hooks persist between calls — clear them before each test
 beforeEach(() => {
-  DOMPurify.removeAllHooks();
+  DOMPurify.removeHook();
 });
 
 describe("sanitizeEmailHtml", () => {
