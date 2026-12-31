@@ -240,3 +240,25 @@ describe("workspace targeting", () => {
     }
   });
 });
+
+it("a delayed 401 must not expire a newly authenticated session", async () => {
+  const response = Promise.withResolvers<Response>();
+  globalThis.fetch = vi.fn().mockReturnValueOnce(response.promise)
+    .mockImplementation(mockFetch({json: {}}));
+  const old = api.get("/api/domains");
+  await api.post("/api/auth/login", {});
+  response.resolve(new Response("{}", {status: 401}));
+  await expect(old).rejects.toMatchObject({status: 401});
+  await expect(api.get("/api/users/me")).resolves.toEqual({});
+});
+
+it("a public auth probe leaves the selected workspace in place", async () => {
+  globalThis.fetch = mockFetch({json: {}});
+  setWorkspaceId("existing");
+  try {
+    await api.get("/api/auth/claim/validate?token=test");
+    expect(getWorkspaceId()).toBe("existing");
+  } finally {
+    setWorkspaceId("");
+  }
+});

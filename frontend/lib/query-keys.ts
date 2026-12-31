@@ -36,6 +36,7 @@ export const queryKeys = {
   users: {
     all: ["users"] as const,
     me: () => [...queryKeys.users.all, "me"] as const,
+    preferences: (orgId: string) => [...queryKeys.users.all, "preferences", orgId] as const,
   },
   workspaces: {
     all: ["organizations"] as const,

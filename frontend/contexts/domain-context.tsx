@@ -60,7 +60,7 @@ export function DomainProvider({ children }: { children: ReactNode }) {
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.me(),
-    queryFn: () => api.get<User>("/api/users/me"),
+    queryFn: ({signal}) => api.get<User>("/api/users/me", {signal}),
   });
   const orgId = userQuery.data?.org_id;
 
@@ -71,21 +71,21 @@ export function DomainProvider({ children }: { children: ReactNode }) {
 
   const domainsQuery = useQuery({
     queryKey: queryKeys.domains.list(orgId),
-    queryFn: () => api.get<Domain[]>("/api/domains", { workspaceId: orgId }),
+    queryFn: ({signal}) => api.get<Domain[]>("/api/domains", { workspaceId: orgId, signal }),
     enabled: !!orgId,
   });
 
   const unreadCountsQuery = useQuery({
     queryKey: queryKeys.domains.unreadCounts(),
-    queryFn: () => api.get<UnreadCounts>("/api/domains/unread-counts"),
+    queryFn: ({signal}) => api.get<UnreadCounts>("/api/domains/unread-counts", {signal}),
   });
 
   // The live socket follows one workspace; the others refresh on this interval.
   const workspacesQuery = useQuery({
     queryKey: queryKeys.workspaces.list(),
-    queryFn: async () => {
-      const { organizations } = await api.get<{ organizations: Workspace[] }>("/api/orgs/memberships");
-      registerInboxes(organizations);
+    queryFn: async ({signal}) => {
+      const { organizations } = await api.get<{ organizations: Workspace[] }>("/api/orgs/memberships", {signal});
+      if (!signal.aborted) registerInboxes(organizations);
       return organizations;
     },
     staleTime: 60 * 1000,
@@ -273,27 +273,26 @@ export function DomainProvider({ children }: { children: ReactNode }) {
   const activeDomain =
     domains.find((d) => d.id === activeDomainId) || domains[0] || null;
 
-  return (
-    <DomainContext.Provider
-      value={{
-        orgId: orgId ?? "",
-        domains,
-        activeDomain,
-        setActiveDomainId,
-        unreadCounts,
-        workspaces,
-        workspacesLoading: workspacesQuery.isLoading,
-        openInbox,
-        activateWorkspace,
-        prefetchInbox,
-        refreshDomains,
-        refreshUnreadCounts,
-        loading,
-      }}
-    >
-      {children}
-    </DomainContext.Provider>
-  );
+  const value = useMemo(() => ({
+    orgId: orgId ?? "",
+    domains,
+    activeDomain,
+    setActiveDomainId,
+    unreadCounts,
+    workspaces,
+    workspacesLoading: workspacesQuery.isLoading,
+    openInbox,
+    activateWorkspace,
+    prefetchInbox,
+    refreshDomains,
+    refreshUnreadCounts,
+    loading,
+  }), [
+    orgId, domains, activeDomain, unreadCounts, workspaces, workspacesQuery.isLoading,
+    openInbox, activateWorkspace, prefetchInbox, refreshDomains, refreshUnreadCounts, loading,
+  ]);
+
+  return <DomainContext.Provider value={value}>{children}</DomainContext.Provider>;
 }
 
 export function useDomains() {
