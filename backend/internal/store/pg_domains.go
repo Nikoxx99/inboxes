@@ -82,13 +82,7 @@ func (s *PgStore) GetUnreadCounts(ctx context.Context, orgID string, role string
 
 	// Non-admins: filter by alias visibility (same as ListThreads)
 	if role != "admin" {
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		labels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			labels[i] = "alias:" + addr
-		}
+		labels := aliasLabels(aliasAddrs)
 		query += ` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id = t.id AND al.label = ANY($2::text[]))`
 		args = append(args, labels)
 	}
@@ -108,7 +102,7 @@ func (s *PgStore) GetUnreadCounts(ctx context.Context, orgID string, role string
 			counts[domainID] = count
 		}
 	}
-	return counts, nil
+	return counts, rows.Err()
 }
 
 func (s *PgStore) UpdateDomainVisibility(ctx context.Context, orgID string, visibleIDs []string) error {

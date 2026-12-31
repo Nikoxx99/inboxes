@@ -1023,3 +1023,17 @@ func TestBulkArchive_Success(t *testing.T) {
 		t.Errorf("BulkArchive: affected = %v, want 2", resp["affected"])
 	}
 }
+
+func TestBulkActionReportsWriteFailure(t *testing.T) {
+	fail := func(context.Context, []string, string, string) error { return errors.New("write failed") }
+	h := ThreadHandler{Store: &MockStore{BulkAddLabelFn: fail, BulkRemoveLabelFn: fail}, Bus: event.NewBus(nil, nil)}
+	for _, action := range []string{"label", "unlabel", "mute", "unmute"} {
+		body := `{"thread_ids":["t1"],"action":"` + action + `","label":"important"}`
+		req := withClaims(httptest.NewRequest("PATCH", "/", strings.NewReader(body)), "user", "org", "admin")
+		w := httptest.NewRecorder()
+		h.BulkAction(w, req)
+		if w.Code != http.StatusInternalServerError {
+			t.Errorf("%s reported %d after failed write", action, w.Code)
+		}
+	}
+}

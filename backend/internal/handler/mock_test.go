@@ -52,6 +52,7 @@ type MockStore struct {
 	ListThreadsFn              func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error)
 	GetThreadFn                func(ctx context.Context, threadID, orgID string) (map[string]any, error)
 	GetThreadEmailsFn          func(ctx context.Context, threadID, orgID string) ([]map[string]any, error)
+	VisibleThreadIDsFn         func(context.Context, string, string, []string) ([]string, error)
 	CheckThreadVisibilityFn    func(ctx context.Context, threadID string, aliasLabels []string) (bool, error)
 	GetThreadDomainIDFn        func(ctx context.Context, threadID, orgID string) (string, error)
 	FetchThreadSummaryFn       func(ctx context.Context, threadID, orgID string) (map[string]any, error)
@@ -474,6 +475,13 @@ func (m *MockStore) GetThreadEmails(ctx context.Context, threadID, orgID string)
 		return m.GetThreadEmailsFn(ctx, threadID, orgID)
 	}
 	return []map[string]any{}, nil
+}
+
+func (m *MockStore) VisibleThreadIDs(ctx context.Context, orgID, userID string, threadIDs []string) ([]string, error) {
+	if m.VisibleThreadIDsFn != nil {
+		return m.VisibleThreadIDsFn(ctx, orgID, userID, threadIDs)
+	}
+	return nil, nil
 }
 
 func (m *MockStore) CheckThreadVisibility(ctx context.Context, threadID string, aliasLabels []string) (bool, error) {

@@ -520,6 +520,10 @@ func TestThreadMemberVisibility(t *testing.T) {
 	if len(threads) != 1 {
 		t.Fatalf("expected 1 thread returned, got %d", len(threads))
 	}
+	allowed, err := testStore.VisibleThreadIDs(ctx, orgID, memberID, []string{threadID, threadID2, threadID})
+	if err != nil || len(allowed) != 1 || allowed[0] != threadID {
+		t.Fatalf("visible IDs %v: %v", allowed, err)
+	}
 }
 
 func TestThreadSearch(t *testing.T) {
@@ -992,6 +996,65 @@ func TestThreadBulkSpamRestoresFromTrash(t *testing.T) {
 		}
 		if !testStore.HasLabel(ctx, tid, orgID, "spam") {
 			t.Fatalf("thread %s missing spam label after bulk spam", tid)
+		}
+	}
+}
+
+func TestThreadBulkReadState(t *testing.T) {
+	ctx := context.Background()
+	org, user := seedOrg(t, "read-state", "admin@read-state.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org) })
+	d := seedDomain(t, org, "read-state.test")
+	var ids []string
+	for i := 0; i < 2; i++ {
+		id := seedThread(t, org, user, d, "Messages")
+		ids = append(ids, id)
+		for j := 0; j < 2; j++ {
+			seedEmail(t, org, user, d, id, "inbound", "from@read-state.test", "Message")
+		}
+	}
+	if _, err := testPool.Exec(ctx, "UPDATE emails SET is_read=false WHERE org_id=$1", org); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{0, 1} {
+		n, err := testStore.BulkUpdateUnread(ctx, ids, org, want)
+		if err != nil || n != 2 {
+			t.Fatalf("affected=%d err=%v", n, err)
+		}
+		for _, id := range ids {
+			var count, unread int
+			var latest bool
+			err := testPool.QueryRow(ctx, `SELECT t.unread_count, count(*) FILTER(WHERE NOT e.is_read),
+ (array_agg(e.is_read ORDER BY e.created_at DESC,e.id DESC))[1]
+ FROM threads t JOIN emails e ON e.thread_id=t.id WHERE t.id=$1 GROUP BY t.id`, id).Scan(&count, &unread, &latest)
+			if err != nil || count != want || unread != want || latest != (want == 0) {
+				t.Errorf("want %d unread, thread=%d messages=%d latestRead=%v err=%v", want, count, unread, latest, err)
+			}
+		}
+	}
+}
+
+func TestThreadSearchFolderScope(t *testing.T) {
+	ctx := context.Background()
+	org, user := seedOrg(t, "scope", "admin@scope.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org) })
+	d := seedDomain(t, org, "scope.test")
+	id := seedThread(t, org, user, d, "Example")
+	seedEmail(t, org, user, d, id, "outbound", "from@scope.test", "Example")
+	if _, err := testPool.Exec(ctx, "UPDATE threads SET snoozed_until=now()+interval '1 day' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testPool.Exec(ctx, "UPDATE emails SET status='failed' WHERE thread_id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"inbox", "failed", "snoozed"} {
+		_, want, err := testStore.ListThreads(ctx, org, folder, d, "admin", nil, 1, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, got, err := testStore.SearchEmails(ctx, org, "from:scope.test", d, folder, "admin", nil, 1, 50)
+		if err != nil || got != want {
+			t.Errorf("%s: search total=%d, list=%d err=%v", folder, got, want, err)
 		}
 	}
 }
