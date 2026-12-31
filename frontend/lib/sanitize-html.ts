@@ -1,6 +1,11 @@
 import DOMPurify from "dompurify";
 import { sanitizeLinkNode } from "./sanitize-links";
 
+// Mail filters are temporary. Keep them separate from the editor's hooks.
+const mailPurifier = typeof window !== "undefined" && typeof DOMPurify === "function"
+  ? DOMPurify(window)
+  : DOMPurify;
+
 export const ALLOWED_CSS_PROPERTIES = new Set([
   'color', 'background-color', 'font-size', 'font-weight',
   'font-family', 'font-style', 'text-align', 'text-decoration',
@@ -68,11 +73,11 @@ export function sanitizeEmailHtml(html: string, showImages: boolean, stripTracki
     }
   };
 
-  DOMPurify.addHook("afterSanitizeAttributes", sanitizeAttributes);
+  mailPurifier.addHook("afterSanitizeAttributes", sanitizeAttributes);
   try {
-    const result = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
+    const result = mailPurifier.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
     return { html: result, hasBlockedImages };
   } finally {
-    DOMPurify.removeHook("afterSanitizeAttributes", sanitizeAttributes);
+    mailPurifier.removeAllHooks();
   }
 }
