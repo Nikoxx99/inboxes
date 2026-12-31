@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
@@ -12,6 +12,7 @@ interface RecipientInputProps {
   value: string[];
   onChange: (value: string[]) => void;
   placeholder?: string;
+  ariaLabel?: string;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ export function RecipientInput({
   value,
   onChange,
   placeholder = "recipient@example.com",
+  ariaLabel,
   className,
 }: RecipientInputProps) {
   const [inputValue, setInputValue] = useState("");
@@ -33,31 +35,38 @@ export function RecipientInput({
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const fetchTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const fetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestSeqRef = useRef(0);
+  const baseId = useId();
+  const listboxId = `${baseId}-suggestions`;
 
   const fetchSuggestions = useCallback(async (query: string) => {
+    const seq = ++requestSeqRef.current;
     if (query.length < 2) {
       setSuggestions([]);
+      setShowSuggestions(false);
       return;
     }
     try {
       const data = await api.get<Suggestion[]>(
         `/api/contacts/suggest?q=${encodeURIComponent(query)}`
       );
-      // Filter out already-added recipients
-      const filtered = (data || []).filter(
-        (s) => !value.includes(s.email)
-      );
+      if (seq !== requestSeqRef.current) return;
+      const filtered = (data || []).filter((s) => !value.includes(s.email));
       setSuggestions(filtered);
       setShowSuggestions(filtered.length > 0);
       setSelectedIndex(-1);
     } catch {
-      setSuggestions([]);
+      if (seq === requestSeqRef.current) {
+        setSuggestions([]);
+      }
     }
   }, [value]);
 
   const addRecipient = useCallback(
-    (email: string) => {
+    (email: string, options: { focusAfter?: boolean } = {}) => {
+      const { focusAfter = true } = options;
       const trimmed = email.trim().toLowerCase();
       if (!trimmed) return;
       if (!EMAIL_REGEX.test(trimmed)) {
@@ -70,7 +79,9 @@ export function RecipientInput({
       setInputValue("");
       setSuggestions([]);
       setShowSuggestions(false);
-      inputRef.current?.focus();
+      if (focusAfter) {
+        inputRef.current?.focus();
+      }
     },
     [value, onChange]
   );
@@ -85,7 +96,6 @@ export function RecipientInput({
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
 
-    // Handle comma/semicolon/space as separator for completed email addresses
     if (val.endsWith(",") || val.endsWith(";")) {
       const email = val.slice(0, -1).trim();
       if (email && email.includes("@")) {
@@ -96,9 +106,10 @@ export function RecipientInput({
 
     setInputValue(val);
 
-    // Debounced suggestion fetch
     if (fetchTimerRef.current) clearTimeout(fetchTimerRef.current);
-    fetchTimerRef.current = setTimeout(() => fetchSuggestions(val.trim()), 200);
+    fetchTimerRef.current = setTimeout(() => {
+      void fetchSuggestions(val.trim());
+    }, 200);
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -110,7 +121,6 @@ export function RecipientInput({
         e.preventDefault();
         addRecipient(inputValue);
       } else if (e.key === "Tab") {
-        // Allow natural tab behavior
         return;
       }
     } else if (e.key === "Backspace" && !inputValue && value.length > 0) {
@@ -122,32 +132,31 @@ export function RecipientInput({
       e.preventDefault();
       setSelectedIndex((prev) => Math.max(prev - 1, 0));
     } else if (e.key === "Escape") {
-      // preventDefault marks the key as consumed so the compose window
-      // does not also close on the same press.
       if (showSuggestions) e.preventDefault();
       setShowSuggestions(false);
     }
   }
 
   function handleBlur() {
-    // Delay to allow click on suggestion
-    setTimeout(() => {
-      if (inputValue.trim() && inputValue.includes("@")) {
-        addRecipient(inputValue);
+    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    const pendingValue = inputValue;
+    blurTimerRef.current = setTimeout(() => {
+      if (pendingValue.trim() && pendingValue.includes("@")) {
+        addRecipient(pendingValue, { focusAfter: false });
       }
       setShowSuggestions(false);
     }, 150);
   }
 
-  // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (fetchTimerRef.current) clearTimeout(fetchTimerRef.current);
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
     };
   }, []);
 
-  // Close suggestions on outside click
   useEffect(() => {
+    if (!showSuggestions) return;
     function handleClick(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setShowSuggestions(false);
@@ -155,10 +164,10 @@ export function RecipientInput({
     }
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
+  }, [showSuggestions]);
 
   return (
-    <div ref={containerRef} className="relative flex-1">
+    <div ref={containerRef} className="relative flex-1 min-w-0">
       <div
         className={cn(
           "flex flex-wrap items-center gap-1 min-h-[36px] px-1 py-1",
@@ -193,30 +202,32 @@ export function RecipientInput({
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
           onFocus={() => {
+            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
             if (suggestions.length > 0) setShowSuggestions(true);
           }}
           placeholder={value.length === 0 ? placeholder : ""}
+          aria-label={ariaLabel || placeholder}
           className="h-7 min-w-[120px] flex-1 border-0 bg-transparent text-sm placeholder:text-muted-foreground focus-visible:outline-none"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={showSuggestions && suggestions.length > 0}
-          aria-controls="recipient-suggestions"
-          aria-activedescendant={selectedIndex >= 0 ? `suggestion-${selectedIndex}` : undefined}
+          aria-controls={listboxId}
+          aria-activedescendant={selectedIndex >= 0 ? `${baseId}-opt-${selectedIndex}` : undefined}
         />
       </div>
 
-      {/* Suggestions dropdown */}
       {showSuggestions && suggestions.length > 0 && (
-        <div id="recipient-suggestions" role="listbox" className="absolute left-0 right-0 top-full z-50 edge max-h-[220px] bg-popover outline outline-1 outline-line overflow-y-auto">
+        <div id={listboxId} role="listbox" className="absolute left-0 right-0 top-full z-50 edge max-h-[220px] bg-popover outline outline-1 outline-line overflow-y-auto">
           {suggestions.map((s, i) => (
             <button
               key={s.email}
-              id={`suggestion-${i}`}
+              id={`${baseId}-opt-${i}`}
               type="button"
               role="option"
               aria-selected={i === selectedIndex}
               onMouseDown={(e) => {
                 e.preventDefault();
+                if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
                 addRecipient(s.email);
               }}
               className={cn(
