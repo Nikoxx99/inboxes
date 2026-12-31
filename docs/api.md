@@ -656,7 +656,7 @@ Response:
 { "threads": [...], "total": 123, "page": 1, "limit": 50 }
 ```
 
-**POST /api/emails/{id}/retry**: Re-queues an outbound email in `failed`, `bounced`, or stuck `queued` state. Returns `202 Accepted` and publishes an `email.status_updated` event. A retry also clears `dismissed_at`.
+**POST /api/emails/{id}/retry**: Re-queues an outbound email in `failed`, `bounced`, or stuck `queued` state. Returns `202 Accepted` and publishes an `email.status_updated` event, or `409 Conflict` when the message cannot be retried, for example while it is being sent. A retry also clears `dismissed_at`.
 
 **POST /api/emails/{id}/dismiss**: Marks a `failed` or `bounced` outbound email as handled. The row keeps its `dismissed_at` timestamp, so sync cannot resurrect it, and the Failed view hides it. Sender-or-admin only. Returns `200`.
 
