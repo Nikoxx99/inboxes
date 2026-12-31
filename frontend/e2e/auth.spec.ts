@@ -63,8 +63,12 @@ test.describe("Auth", () => {
     const email = uniqueEmail("weak-pw");
     await auth.signup(email, WEAK_PASSWORD, "E2E Org");
 
-    // Client-side validatePassword fires before API call
-    await auth.expectError(/password must be/i);
+    const password = page.locator("#password");
+    expect(await password.evaluate((input: HTMLInputElement) => input.validity.tooShort)).toBe(true);
+
+    await password.fill("lowercase1");
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await auth.expectError(/password must include an uppercase letter/i);
   });
 
   // -------------------------------------------------------------------------
