@@ -274,7 +274,6 @@ type ContactStore interface {
 type WebhookStore interface {
 	GetOrgWebhookSecret(ctx context.Context, orgID string) (encSecret, encIV, encTag string, plainSecret *string, err error)
 	CheckWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) (bool, error)
-	InsertWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) error
 	UpdateEmailStatus(ctx context.Context, orgID, resendEmailID, status string) (int64, error)
 	GetEmailThreadByResendID(ctx context.Context, orgID, resendEmailID string) (emailID, threadID, domainID string, err error)
 	InsertBounce(ctx context.Context, orgID, address, bounceType string) error

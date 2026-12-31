@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -21,6 +22,7 @@ import (
 	"github.com/inboxes/backend/internal/service"
 	"github.com/inboxes/backend/internal/store"
 	"github.com/inboxes/backend/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -142,7 +144,12 @@ func (h *WebhookHandler) HandleResend(w http.ResponseWriter, r *http.Request) {
 
 	switch payload.Type {
 	case "email.received":
-		h.handleEmailReceived(ctx, orgID, payload.Data)
+		if err := h.handleEmailReceived(ctx, orgID, payload.Data); err != nil {
+			// Anything but a 2xx makes the provider deliver the event again.
+			slog.Error("webhook: received email not queued", "org_id", orgID, "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
 	case "email.sent":
 		h.handleEmailStatus(ctx, orgID, "sent", payload.Data)
 	case "email.delivered":
@@ -160,11 +167,11 @@ func (h *WebhookHandler) HandleResend(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, data json.RawMessage) {
+func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, data json.RawMessage) error {
 	var emailData emailReceivedData
 	if err := json.Unmarshal(data, &emailData); err != nil {
 		slog.Error("webhook: parse received email", "error", err)
-		return
+		return nil
 	}
 
 	dbCtx, dbCancel := util.DBCtx(ctx)
@@ -175,19 +182,21 @@ func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, 
 	if err := h.Store.Q().QueryRow(dbCtx,
 		"SELECT deleted_at FROM orgs WHERE id = $1", orgID,
 	).Scan(&orgDeletedAt); err != nil {
-		slog.Error("webhook: org lookup failed", "org_id", orgID, "error", err)
-		return
+		return fmt.Errorf("look up org: %w", err)
 	}
 	if orgDeletedAt != nil {
 		slog.Info("webhook: org deleted, ignoring email", "org_id", orgID, "resend_email_id", emailData.EmailID)
-		return
+		return nil
 	}
 
 	// Idempotency: skip if we already processed this email
-	exists, _ := h.Store.CheckWebhookDedup(dbCtx, orgID, emailData.EmailID, "email.received")
+	exists, err := h.Store.CheckWebhookDedup(dbCtx, orgID, emailData.EmailID, "email.received")
+	if err != nil {
+		return fmt.Errorf("check duplicate: %w", err)
+	}
 	if exists {
 		slog.Info("webhook: duplicate email, skipping", "resend_email_id", emailData.EmailID)
-		return
+		return nil
 	}
 
 	// Find admin user for this org
@@ -195,15 +204,16 @@ func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, 
 	if err := h.Store.Q().QueryRow(dbCtx,
 		"SELECT id FROM users WHERE org_id = $1 AND role = 'admin' AND status = 'active' LIMIT 1",
 		orgID,
-	).Scan(&adminUserID); err != nil {
-		slog.Error("webhook: no admin user found", "org_id", orgID, "error", err)
-		return
+	).Scan(&adminUserID); errors.Is(err, pgx.ErrNoRows) {
+		slog.Error("webhook: no admin user found", "org_id", orgID)
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("find admin: %w", err)
 	}
 
 	webhookDataJSON, err := json.Marshal(emailData)
 	if err != nil {
-		slog.Error("webhook: failed to marshal email data", "error", err)
-		return
+		return fmt.Errorf("encode email data: %w", err)
 	}
 
 	// Atomic idempotent INSERT — partial unique index on (resend_email_id) WHERE status IN ('pending','running')
@@ -215,10 +225,12 @@ func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, 
 		 ON CONFLICT (resend_email_id) WHERE status IN ('pending', 'running') DO NOTHING
 		 RETURNING id`,
 		orgID, adminUserID, emailData.EmailID, webhookDataJSON,
-	).Scan(&jobID); err != nil {
+	).Scan(&jobID); errors.Is(err, pgx.ErrNoRows) {
 		// ON CONFLICT DO NOTHING returns no rows — this is a duplicate, not an error
 		slog.Info("webhook: duplicate job, skipping", "resend_email_id", emailData.EmailID)
-		return
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("create fetch job: %w", err)
 	}
 
 	// Push to Redis queue
@@ -234,6 +246,7 @@ func (h *WebhookHandler) handleEmailReceived(ctx context.Context, orgID string, 
 			slog.Error("webhook: auto-unblock delete failed", "org_id", orgID, "address", senderAddr, "error", err)
 		}
 	}
+	return nil
 }
 
 func (h *WebhookHandler) handleEmailStatus(ctx context.Context, orgID, status string, data json.RawMessage) {

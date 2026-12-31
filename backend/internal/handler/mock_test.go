@@ -175,7 +175,6 @@ type MockStore struct {
 	// ---- Webhooks ----
 	GetOrgWebhookSecretFn      func(ctx context.Context, orgID string) (string, string, string, *string, error)
 	CheckWebhookDedupFn        func(ctx context.Context, orgID, resendEmailID, eventType string) (bool, error)
-	InsertWebhookDedupFn       func(ctx context.Context, orgID, resendEmailID, eventType string) error
 	UpdateEmailStatusFn        func(ctx context.Context, orgID, resendEmailID, status string) (int64, error)
 	GetEmailThreadByResendIDFn func(ctx context.Context, orgID, resendEmailID string) (string, string, string, error)
 	InsertBounceFn             func(ctx context.Context, orgID, address, bounceType string) error
@@ -1251,13 +1250,6 @@ func (m *MockStore) CheckWebhookDedup(ctx context.Context, orgID, resendEmailID,
 		return m.CheckWebhookDedupFn(ctx, orgID, resendEmailID, eventType)
 	}
 	return false, nil
-}
-
-func (m *MockStore) InsertWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) error {
-	if m.InsertWebhookDedupFn != nil {
-		return m.InsertWebhookDedupFn(ctx, orgID, resendEmailID, eventType)
-	}
-	return nil
 }
 
 func (m *MockStore) UpdateEmailStatus(ctx context.Context, orgID, resendEmailID, status string) (int64, error) {

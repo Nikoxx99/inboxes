@@ -492,41 +492,16 @@ func (h *ThreadHandler) Move(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ThreadHandler) MarkRead(w http.ResponseWriter, r *http.Request) {
-	claims := middleware.GetCurrentUser(r.Context())
-	threadID := chi.URLParam(r, "id")
-	ctx := r.Context()
-
-	domainID, err := h.Store.GetThreadDomainID(ctx, threadID, claims.OrgID)
-	if err != nil || !h.threadVisible(ctx, claims, threadID) {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-
-	n, err := h.Store.UpdateThreadUnread(ctx, threadID, claims.OrgID, 0)
-	if err != nil || n == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-	// Mark all emails in thread as read
-	if err := h.Store.MarkAllEmailsRead(ctx, threadID, claims.OrgID); err != nil {
-		slog.Error("threads: mark emails as read failed", "thread_id", threadID, "error", err)
-	}
-
-	h.Bus.Publish(ctx, event.Event{
-		EventType: event.ThreadRead,
-		OrgID:     claims.OrgID,
-		UserID:    claims.UserID,
-		DomainID:  domainID,
-		ThreadID:  threadID,
-		Payload: map[string]interface{}{
-			"thread": h.fetchThreadSummary(ctx, threadID, claims.OrgID),
-		},
-	})
-
-	writeJSON(w, http.StatusOK, map[string]string{"message": "updated"})
+	h.setRead(w, r, true)
 }
 
 func (h *ThreadHandler) MarkUnread(w http.ResponseWriter, r *http.Request) {
+	h.setRead(w, r, false)
+}
+
+// setRead changes the thread counter and its messages together, so the list
+// and the open conversation never disagree.
+func (h *ThreadHandler) setRead(w http.ResponseWriter, r *http.Request, read bool) {
 	claims := middleware.GetCurrentUser(r.Context())
 	threadID := chi.URLParam(r, "id")
 	ctx := r.Context()
@@ -537,18 +512,27 @@ func (h *ThreadHandler) MarkUnread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	n, err := h.Store.UpdateThreadUnread(ctx, threadID, claims.OrgID, 1)
-	if err != nil || n == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
+	unread, eventType := 1, event.ThreadUnread
+	if read {
+		unread, eventType = 0, event.ThreadRead
 	}
-	// Mark latest email as unread
-	if err := h.Store.MarkLatestEmailUnread(ctx, threadID, claims.OrgID); err != nil {
-		slog.Error("threads: mark latest email as unread failed", "thread_id", threadID, "error", err)
+	err = h.Store.WithTx(ctx, func(tx store.Store) error {
+		if _, err := tx.UpdateThreadUnread(ctx, threadID, claims.OrgID, unread); err != nil {
+			return err
+		}
+		if read {
+			return tx.MarkAllEmailsRead(ctx, threadID, claims.OrgID)
+		}
+		return tx.MarkLatestEmailUnread(ctx, threadID, claims.OrgID)
+	})
+	if err != nil {
+		slog.Error("threads: update read state failed", "thread_id", threadID, "read", read, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to update thread")
+		return
 	}
 
 	h.Bus.Publish(ctx, event.Event{
-		EventType: event.ThreadUnread,
+		EventType: eventType,
 		OrgID:     claims.OrgID,
 		UserID:    claims.UserID,
 		DomainID:  domainID,
