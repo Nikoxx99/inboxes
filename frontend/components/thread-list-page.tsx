@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useThreadList, useStarThread, useThreadAction, useBulkAction } from "@/hooks/use-threads";
@@ -9,8 +9,7 @@ import { useNotifications } from "@/contexts/notification-context";
 import { useSyncJob } from "@/hooks/use-sync-job";
 import { ThreadList } from "@/components/thread-list";
 import { ThreadToolbar } from "@/components/thread-toolbar";
-import { ThreadView } from "@/components/thread-view";
-import { setThreadListShortcutController } from "@/components/keyboard-shortcuts";
+import { setThreadListShortcutController } from "@/components/thread-list-shortcut-controller";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -21,6 +20,11 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Search, X } from "lucide-react";
 import type { Label, Thread } from "@/lib/types";
+
+const loadThreadView = () => import("@/components/thread-view");
+const ThreadView = lazy(() =>
+  loadThreadView().then((m) => ({ default: m.ThreadView }))
+);
 
 const LIMIT = 100;
 
@@ -438,6 +442,30 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     ]
   );
 
+  // Prefetch the message view once the list is idle so clicking a row opens without a flash.
+  const threadViewPrefetchedRef = useRef(false);
+  const prefetchThreadView = useCallback(() => {
+    if (threadViewPrefetchedRef.current) return;
+    threadViewPrefetchedRef.current = true;
+    void loadThreadView().then((m) => m.prefetchThreadSanitizer?.());
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || activeThreads.length === 0 || threadViewPrefetchedRef.current) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(prefetchThreadView, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(prefetchThreadView, 600);
+    return () => clearTimeout(timer);
+  }, [isLoading, activeThreads.length, prefetchThreadView]);
+
   useEffect(() => {
     setThreadListShortcutController(shortcutController);
     return () => setThreadListShortcutController(null);
@@ -555,7 +583,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
       {isSearching ? (
         /* Search results */
-        <div ref={listScrollRef} className="flex-1 overflow-y-auto overflow-x-hidden relative">
+        <div
+          ref={listScrollRef}
+          onPointerEnter={prefetchThreadView}
+          onFocus={prefetchThreadView}
+          className="flex-1 overflow-y-auto overflow-x-hidden relative"
+        >
           {searchFetching ? (
             <div className="flex items-center justify-center h-32">
               <Spinner className="h-6 w-6" />
@@ -597,7 +630,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
       ) : (
         <>
           {/* Thread list or empty state */}
-          <div ref={listScrollRef} className={`flex-1 overflow-y-auto overflow-x-hidden relative ${refreshing ? "opacity-60" : ""}`}>
+          <div
+            ref={listScrollRef}
+            onPointerEnter={prefetchThreadView}
+            onFocus={prefetchThreadView}
+            className={`flex-1 overflow-y-auto overflow-x-hidden relative ${refreshing ? "opacity-60" : ""}`}
+          >
             {threads.length === 0 ? (
               <EmptyState>{EMPTY_MESSAGES[label] ?? `No messages with label “${label}”`}</EmptyState>
             ) : (
@@ -631,13 +669,21 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
       {/* Detail pane — full-width on mobile */}
       {selectedThreadId && (
         <div className="flex-1 h-full overflow-hidden">
-          <ThreadView
-            key={selectedThreadId}
-            threadId={selectedThreadId}
-            domainId={domainId}
-            label={label}
-            onBack={() => updateParams({ thread: null })}
-          />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center h-full">
+                <Spinner className="h-6 w-6" />
+              </div>
+            }
+          >
+            <ThreadView
+              key={selectedThreadId}
+              threadId={selectedThreadId}
+              domainId={domainId}
+              label={label}
+              onBack={() => updateParams({ thread: null })}
+            />
+          </Suspense>
         </div>
       )}
     </div>

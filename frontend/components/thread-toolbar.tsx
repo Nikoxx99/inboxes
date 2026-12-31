@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { memo, useState, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -84,7 +84,7 @@ function snoozePresets(): { label: string; hint: string; until: Date }[] {
   ];
 }
 
-export function ThreadToolbar({
+export const ThreadToolbar = memo(function ThreadToolbar({
   label,
   title,
   subtitle,
@@ -620,24 +620,28 @@ export function ThreadToolbar({
           )}
         </div>
       )}
-      <ConfirmDialog
-        open={showDeleteConfirm}
-        onOpenChange={setShowDeleteConfirm}
-        title="Delete conversations"
-        description="Permanently delete selected conversations? This cannot be undone."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => onBulkAction("delete")}
-      />
-      <ConfirmDialog
-        open={confirmEmpty}
-        onOpenChange={setConfirmEmpty}
-        title={label === "trash" ? "Empty trash" : "Empty spam"}
-        description={`Permanently delete all conversations in ${label}? This cannot be undone.`}
-        confirmLabel="Delete all"
-        destructive
-        onConfirm={() => onEmptyFolder?.()}
-      />
+      {showDeleteConfirm && (
+        <ConfirmDialog
+          open={showDeleteConfirm}
+          onOpenChange={setShowDeleteConfirm}
+          title="Delete conversations"
+          description="Permanently delete selected conversations? This cannot be undone."
+          confirmLabel="Delete"
+          destructive
+          onConfirm={() => onBulkAction("delete")}
+        />
+      )}
+      {confirmEmpty && (
+        <ConfirmDialog
+          open={confirmEmpty}
+          onOpenChange={setConfirmEmpty}
+          title={label === "trash" ? "Empty trash" : "Empty spam"}
+          description={`Permanently delete all conversations in ${label}? This cannot be undone.`}
+          confirmLabel="Delete all"
+          destructive
+          onConfirm={() => onEmptyFolder?.()}
+        />
+      )}
     </div>
   );
-}
+});

@@ -4,33 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDomains } from "@/contexts/domain-context";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
-import type { Label, Thread } from "@/lib/types";
+import {
+  getThreadListShortcutController,
+  setThreadListShortcutController,
+  type ThreadListShortcutController,
+} from "@/components/thread-list-shortcut-controller";
 
-export interface ThreadListShortcutController {
-  threads: Thread[];
-  selectedIds: Set<string>;
-  toggleSelect: (id: string) => void;
-  handleBulkAction: (action: string) => void;
-  handleRefresh: () => void;
-  focusedIndex: number;
-  setFocusedIndex: (index: number) => void;
-  handleStar: (id: string) => void;
-  handleAction: (id: string, action: string) => void;
-  label: Label;
-  domainId: string;
-  onThreadClick?: (id: string) => void;
-}
-
-// ThreadListPage mounts inside <main> as a sibling of KeyboardShortcuts, so
-// React context alone does not reach KeyboardShortcuts. Keeping the active
-// controller in a ref-like slot lets shortcuts work without re-rendering layout.
-let activeThreadListController: ThreadListShortcutController | null = null;
-
-export function setThreadListShortcutController(
-  controller: ThreadListShortcutController | null
-) {
-  activeThreadListController = controller;
-}
+export { setThreadListShortcutController };
+export type { ThreadListShortcutController };
 
 interface KeyboardShortcutsProps {
   onCompose: () => void;
@@ -141,7 +122,7 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         return;
       }
 
-      const threadList = activeThreadListController;
+      const threadList = getThreadListShortcutController();
 
       // Thread-list shortcuts (no modifier, only when a list is active)
       if (!isMeta && !e.altKey && threadList && activeDomain) {

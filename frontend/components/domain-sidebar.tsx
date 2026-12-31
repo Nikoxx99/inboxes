@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useRef, useCallback } from "react";
+import { Fragment, memo, useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
@@ -60,7 +60,9 @@ const LABELS: { key: Label; label: string; icon: React.ReactNode }[] = [
 
 interface DomainSidebarProps {
   onCompose: () => void;
+  onComposeIntent?: () => void;
   onOpenSettings: (tab?: string) => void;
+  onSettingsIntent?: () => void;
   onCloseSidebar?: () => void;
 }
 
@@ -212,7 +214,13 @@ function SortableDomainIcon({
   );
 }
 
-export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: DomainSidebarProps) {
+export const DomainSidebar = memo(function DomainSidebar({
+  onCompose,
+  onComposeIntent,
+  onOpenSettings,
+  onSettingsIntent,
+  onCloseSidebar,
+}: DomainSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
@@ -434,6 +442,8 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           {renderStrip("horizontal")}
           <button
             type="button"
+            onPointerEnter={onSettingsIntent}
+            onFocus={onSettingsIntent}
             onClick={() => onOpenSettings("domains")}
             className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
@@ -447,6 +457,8 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
         <div className="p-3 shrink-0">
           <button
             type="button"
+            onPointerEnter={onComposeIntent}
+            onFocus={onComposeIntent}
             onClick={() => { onCompose(); onCloseSidebar?.(); }}
             className="stamp flex h-12 w-full items-center justify-center gap-2.5 text-base"
           >
@@ -500,6 +512,8 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           </button>
           <button
             type="button"
+            onPointerEnter={onSettingsIntent}
+            onFocus={onSettingsIntent}
             onClick={() => onOpenSettings()}
             className="flex items-center gap-3 w-full px-3 py-2.5 text-sm lowercase text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
           >
@@ -529,6 +543,8 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           {/* Add domain */}
           <button
             type="button"
+            onPointerEnter={onSettingsIntent}
+            onFocus={onSettingsIntent}
             onClick={() => onOpenSettings("domains")}
             className="flex h-11 w-11 shrink-0 items-center justify-center border border-dashed border-input text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
             title="Add domain"
@@ -546,6 +562,8 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
           <div className="p-3">
             <button
               type="button"
+              onPointerEnter={onComposeIntent}
+              onFocus={onComposeIntent}
               onClick={onCompose}
               className="stamp flex h-10 w-full items-center justify-center gap-2.5 text-sm transition-transform active:translate-y-px"
             >
@@ -580,4 +598,4 @@ export function DomainSidebar({ onCompose, onOpenSettings, onCloseSidebar }: Dom
       </div>
     </>
   );
-}
+});

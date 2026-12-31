@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, lazy, useState, useEffect } from "react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
-import { TipTapEditor } from "@/components/tiptap-editor";
 import { useSyncJob } from "@/hooks/use-sync-job";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +20,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { usePreferences } from "@/contexts/preferences-context";
 import { validatePassword } from "@/lib/utils";
 import type { User } from "@/lib/types";
+
+const TipTapEditor = lazy(() =>
+  import("@/components/tiptap-editor").then((m) => ({ default: m.TipTapEditor }))
+);
 
 function NotificationsCard() {
   const notifSupported = typeof Notification !== "undefined";
@@ -314,11 +317,13 @@ export function ProfileTab({ user, onError, onSuccess }: ProfileTabProps) {
         </CardHeader>
         <CardContent>
           <div>
-            <TipTapEditor
-              content={signatureHtml}
-              onChange={(html) => setSignatureHtml(html)}
-              placeholder="Write your signature..."
-            />
+            <Suspense fallback={<div className="min-h-[160px] flex items-center justify-center border"><Spinner className="h-5 w-5" /></div>}>
+              <TipTapEditor
+                content={signatureHtml}
+                onChange={(html) => setSignatureHtml(html)}
+                placeholder="Write your signature..."
+              />
+            </Suspense>
           </div>
         </CardContent>
         <CardFooter>

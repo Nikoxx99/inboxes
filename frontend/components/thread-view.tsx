@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import DOMPurify from "dompurify";
-import { sanitizeEmailHtml } from "@/lib/sanitize-html";
 import { toast } from "sonner";
 import { api, apiUrl } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/utils";
@@ -33,6 +31,35 @@ import {
 import { ContactCard } from "@/components/contact-card";
 import { hasLabel } from "@/lib/types";
 import type { Thread, Email } from "@/lib/types";
+
+type SanitizeEmailHtmlFn = typeof import("@/lib/sanitize-html").sanitizeEmailHtml;
+type DomPurifyInstance = typeof import("dompurify").default;
+
+let cachedSanitizeEmailHtml: SanitizeEmailHtmlFn | null = null;
+let sanitizePromise: Promise<SanitizeEmailHtmlFn> | null = null;
+let cachedDomPurify: DomPurifyInstance | null = null;
+
+function loadSanitizeEmailHtml(): Promise<SanitizeEmailHtmlFn> {
+  if (cachedSanitizeEmailHtml) return Promise.resolve(cachedSanitizeEmailHtml);
+  if (!sanitizePromise) {
+    sanitizePromise = import("@/lib/sanitize-html").then((m) => {
+      cachedSanitizeEmailHtml = m.sanitizeEmailHtml;
+      return m.sanitizeEmailHtml;
+    });
+  }
+  return sanitizePromise;
+}
+
+async function loadDomPurify(): Promise<DomPurifyInstance> {
+  if (cachedDomPurify) return cachedDomPurify;
+  const mod = await import("dompurify");
+  cachedDomPurify = mod.default;
+  return cachedDomPurify;
+}
+
+export function prefetchThreadSanitizer() {
+  void loadSanitizeEmailHtml();
+}
 
 interface ThreadViewProps {
   threadId: string;
@@ -99,6 +126,11 @@ export function ThreadView({
   const isBusy = starMutation.isPending || muteMutation.isPending || actionMutation.isPending;
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
+  // Start loading the HTML sanitizer in parallel with the thread API fetch.
+  useEffect(() => {
+    void loadSanitizeEmailHtml();
+  }, []);
+
   // Reset per-thread UI state when threadId changes (must run before mark-as-read).
   useEffect(() => {
     markedReadRef.current = null;
@@ -161,13 +193,14 @@ export function ThreadView({
     )
     .map((e) => e.id);
 
-  function handleReply(email: Email, mode: "reply" | "replyAll" | "forward") {
+  async function handleReply(email: Email, mode: "reply" | "replyAll" | "forward") {
     if (!thread) return;
     const domainName = activeDomain?.domain || "";
     const fromAddress = getReplyFromAddress(emails, domainName);
     const { defaultTo, defaultCc } = getReplyRecipients(email, mode, fromAddress);
     const subject = getReplySubject(thread.subject, mode);
-    const quotedHtml = getQuotedHtml(email, mode);
+    const domPurify = email.body_html ? await loadDomPurify() : null;
+    const quotedHtml = getQuotedHtml(email, mode, domPurify);
 
     openCompose({
       fromAddress,
@@ -212,15 +245,17 @@ export function ThreadView({
 
   return (
     <div className="flex flex-col h-full">
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        onOpenChange={setConfirmDeleteOpen}
-        title="Permanently delete this conversation?"
-        description="This action cannot be undone."
-        confirmLabel="Delete"
-        onConfirm={handleConfirmDelete}
-        destructive
-      />
+      {confirmDeleteOpen && (
+        <ConfirmDialog
+          open={confirmDeleteOpen}
+          onOpenChange={setConfirmDeleteOpen}
+          title="Permanently delete this conversation?"
+          description="This action cannot be undone."
+          confirmLabel="Delete"
+          onConfirm={handleConfirmDelete}
+          destructive
+        />
+      )}
       {/* Header */}
       <div className="relative z-[25] flex h-14 shrink-0 items-center gap-2 border-b bg-background pl-14 pr-3 md:gap-3 md:pl-6">
         {onBack && (
@@ -419,6 +454,20 @@ function EmailMessage({
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [showImages, setShowImages] = useState(false);
+  const [sanitizer, setSanitizer] = useState<SanitizeEmailHtmlFn | null>(
+    () => cachedSanitizeEmailHtml
+  );
+
+  useEffect(() => {
+    if (!expanded || !email.body_html || sanitizer) return;
+    let active = true;
+    void loadSanitizeEmailHtml().then((fn) => {
+      if (active) setSanitizer(() => fn);
+    });
+    return () => {
+      active = false;
+    };
+  }, [expanded, email.body_html, sanitizer]);
 
   const senderName = formatSenderName(email.from_address);
   const senderAddress = extractEmailAddress(email.from_address);
@@ -426,10 +475,10 @@ function EmailMessage({
 
   const sanitized = useMemo(
     () =>
-      expanded && email.body_html
-        ? sanitizeEmailHtml(email.body_html, showImages, stripTracking)
+      expanded && email.body_html && sanitizer
+        ? sanitizer(email.body_html, showImages, stripTracking)
         : null,
-    [expanded, email.body_html, showImages, stripTracking]
+    [expanded, email.body_html, sanitizer, showImages, stripTracking]
   );
 
   if (!expanded) {
@@ -513,7 +562,11 @@ function EmailMessage({
           )}
           <BccLine email={email} />
         </div>
-        {sanitized?.html ? (
+        {email.body_html && !sanitized ? (
+          <div className="mail-sheet max-w-4xl p-4 md:p-6 flex items-center justify-center min-h-[120px]">
+            <Spinner className="h-5 w-5" />
+          </div>
+        ) : sanitized?.html ? (
           <>
             {sanitized.hasBlockedImages && !showImages && (
               <button
@@ -824,12 +877,17 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function getQuotedHtml(email: Email, mode: "reply" | "replyAll" | "forward"): string {
+function getQuotedHtml(
+  email: Email,
+  mode: "reply" | "replyAll" | "forward",
+  domPurify: DomPurifyInstance | null
+): string {
   const date = escapeHtml(new Date(email.created_at).toLocaleString());
   const sender = escapeHtml(email.from_address);
-  const sanitizedBody = email.body_html
-    ? DOMPurify.sanitize(email.body_html)
-    : escapeHtml(email.body_plain || "").replace(/\n/g, "<br>");
+  const sanitizedBody =
+    email.body_html && domPurify
+      ? domPurify.sanitize(email.body_html)
+      : escapeHtml(email.body_plain || "").replace(/\n/g, "<br>");
 
   if (mode === "forward") {
     const toAddresses = escapeHtml(parseAddresses(email.to_addresses).join(", "));

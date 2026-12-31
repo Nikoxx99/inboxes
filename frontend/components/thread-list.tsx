@@ -281,7 +281,7 @@ const ThreadRow = memo(function ThreadRow({
   );
 });
 
-export function ThreadList({
+export const ThreadList = memo(function ThreadList({
   threads,
   domainId,
   label,
@@ -345,4 +345,4 @@ export function ThreadList({
       })}
     </div>
   );
-}
+});
