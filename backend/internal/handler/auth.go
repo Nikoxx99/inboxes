@@ -434,7 +434,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		if err := blacklist.RevokeToken(r.Context(), claims.ID, claims.ExpiresAt.Time); err != nil {
 			slog.Error("auth: failed to revoke token on logout", "error", err)
 		}
-		blacklist.ClearSessions(r.Context(), claims.UserID)
+		blacklist.ForgetSession(r.Context(), claims.UserID, claims.ID)
 	}
 	middleware.ClearTokenCookie(w, h.AppURL)
 	writeJSON(w, http.StatusOK, map[string]string{"message": "logged out"})

@@ -66,13 +66,13 @@ func (h *OrgHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, jti, err := middleware.GenerateToken(h.Secret, userID, orgID, "admin")
+	token, jti, err := middleware.GenerateSessionToken(h.Secret, userID, orgID, "admin", claims.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create session")
 		return
 	}
 	middleware.SetTokenCookie(w, token, h.AppURL)
-	service.NewTokenBlacklist(h.RDB).RegisterSession(r.Context(), userID, jti)
+	service.NewTokenBlacklist(h.RDB).MoveSession(r.Context(), claims.UserID, userID, jti)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"user": map[string]string{
 			"id": userID, "org_id": orgID, "role": "admin",
@@ -96,13 +96,13 @@ func (h *OrgHandler) Switch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "organization not found")
 		return
 	}
-	token, jti, err := middleware.GenerateToken(h.Secret, membership.UserID, membership.OrgID, membership.Role)
+	token, jti, err := middleware.GenerateSessionToken(h.Secret, membership.UserID, membership.OrgID, membership.Role, claims.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create session")
 		return
 	}
 	middleware.SetTokenCookie(w, token, h.AppURL)
-	service.NewTokenBlacklist(h.RDB).RegisterSession(r.Context(), membership.UserID, jti)
+	service.NewTokenBlacklist(h.RDB).MoveSession(r.Context(), claims.UserID, membership.UserID, jti)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": map[string]string{
 			"id": membership.UserID, "org_id": membership.OrgID,

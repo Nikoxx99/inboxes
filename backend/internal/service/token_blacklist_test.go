@@ -126,8 +126,8 @@ func TestClearSessions_NilRedis(t *testing.T) {
 
 func TestMaxSessionsConstant(t *testing.T) {
 	t.Parallel()
-	if maxSessions != 5 {
-		t.Errorf("maxSessions: got %d, want 5", maxSessions)
+	if maxSessions != 20 {
+		t.Errorf("maxSessions: got %d, want 20", maxSessions)
 	}
 }
 

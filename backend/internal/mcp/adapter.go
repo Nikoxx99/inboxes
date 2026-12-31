@@ -53,7 +53,7 @@ func (s *Server) callAPI(id *TokenIdentity, method, path string, body interface{
 	if err != nil {
 		return 0, nil, fmt.Errorf("mint session: %w", err)
 	}
-	req.AddCookie(&http.Cookie{Name: "token", Value: token})
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
 
 	rec := httptest.NewRecorder()
 	s.api.ServeHTTP(rec, req)

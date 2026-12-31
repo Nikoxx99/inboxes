@@ -30,7 +30,7 @@ func requestAs(t *testing.T, userID, orgID, target string, viaQuery bool) (int, 
 		path += "?workspace_id=" + target
 	}
 	req := httptest.NewRequest("GET", path, nil)
-	req.AddCookie(&http.Cookie{Name: "token", Value: token})
+	req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: token})
 	if !viaQuery && target != "" {
 		req.Header.Set(middleware.WorkspaceHeader, target)
 	}

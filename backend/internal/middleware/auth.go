@@ -28,28 +28,23 @@ type Claims struct {
 	Role   string `json:"role"`
 }
 
+// SessionCookie holds the session token. It is sent only to the app's own host.
+const SessionCookie = "inboxes_session"
+
+// legacyCookie is the previous session cookie. It was shared with every
+// subdomain of the parent domain, where another app may use the same name.
+const legacyCookie = "token"
+
 // tokenRenewAge is the token age after which the middleware reissues the
-// cookie. Active users stay logged in; an idle session still expires with
-// the 7-day token lifetime.
+// cookie, so a session in use never expires.
 const tokenRenewAge = 24 * time.Hour
 
 func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL string) func(http.Handler) http.Handler {
 	blacklist := service.NewTokenBlacklist(rdb)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			cookie, err := r.Cookie("token")
-			if err != nil {
-				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-				return
-			}
-			claims := &Claims{}
-			token, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (interface{}, error) {
-				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-					return nil, jwt.ErrSignatureInvalid
-				}
-				return []byte(secret), nil
-			})
-			if err != nil || !token.Valid {
+			claims, legacy := sessionClaims(r, secret)
+			if claims == nil {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
 			}
@@ -114,9 +109,12 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 			}
 
 			// Sliding renewal: reissue the cookie once the token is older
-			// than tokenRenewAge. The role comes fresh from the DB so a
+			// than tokenRenewAge, or was issued with a shorter lifetime. The
+			// session keeps its ID, so requests that renew at the same time
+			// all extend one session. The role comes fresh from the DB so a
 			// role change does not persist in renewed tokens.
-			if !issuedAt.IsZero() && time.Since(issuedAt) > tokenRenewAge {
+			short := claims.ExpiresAt != nil && claims.ExpiresAt.Sub(issuedAt) < service.SessionLifetime
+			if !issuedAt.IsZero() && (legacy || short || time.Since(issuedAt) > tokenRenewAge) {
 				role := claims.Role
 				if db != nil {
 					var dbRole string
@@ -126,8 +124,11 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 						role = dbRole
 					}
 				}
-				if newToken, jti, genErr := GenerateToken(secret, claims.UserID, claims.OrgID, role); genErr == nil {
+				if newToken, jti, genErr := GenerateSessionToken(secret, claims.UserID, claims.OrgID, role, claims.ID); genErr == nil {
 					SetTokenCookie(w, newToken, appURL)
+					if legacy {
+						clearLegacyCookie(w, appURL)
+					}
 					blacklist.RegisterSession(r.Context(), claims.UserID, jti)
 				}
 			}
@@ -147,6 +148,26 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// sessionClaims returns the claims of the first valid session cookie, and
+// whether it came from the legacy one.
+func sessionClaims(r *http.Request, secret string) (claims *Claims, legacy bool) {
+	for _, name := range []string{SessionCookie, legacyCookie} {
+		for _, cookie := range r.CookiesNamed(name) {
+			c := &Claims{}
+			token, err := jwt.ParseWithClaims(cookie.Value, c, func(t *jwt.Token) (interface{}, error) {
+				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+					return nil, jwt.ErrSignatureInvalid
+				}
+				return []byte(secret), nil
+			})
+			if err == nil && token.Valid {
+				return c, name == legacyCookie
+			}
+		}
+	}
+	return nil, false
 }
 
 // WorkspaceHeader names the workspace a request is meant for. Without it, the
@@ -201,14 +222,25 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
+// GenerateToken starts a new session.
 func GenerateToken(secret, userID, orgID, role string) (tokenStr string, jti string, err error) {
+	return GenerateSessionToken(secret, userID, orgID, role, "")
+}
+
+// GenerateSessionToken issues a token for an existing session: the same
+// browser after a renewal or a workspace switch. An empty sessionID starts a
+// new session.
+func GenerateSessionToken(secret, userID, orgID, role, sessionID string) (tokenStr string, jti string, err error) {
 	now := time.Now()
-	jti = uuid.NewString()
+	jti = sessionID
+	if jti == "" {
+		jti = uuid.NewString()
+	}
 	claims := &Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        jti,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(7 * 24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(service.SessionLifetime)),
 		},
 		UserID: userID,
 		OrgID:  orgID,
@@ -247,16 +279,13 @@ func cookieDomain(appURL string) string {
 func SetTokenCookie(w http.ResponseWriter, token, appURL string) {
 	secure := strings.HasPrefix(appURL, "https")
 	c := &http.Cookie{
-		Name:     "token",
+		Name:     SessionCookie,
 		Value:    token,
 		Path:     "/",
-		MaxAge:   7 * 24 * 60 * 60,
+		MaxAge:   int(service.SessionLifetime / time.Second),
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
-	}
-	if d := cookieDomain(appURL); d != "" {
-		c.Domain = d
 	}
 	http.SetCookie(w, c)
 
@@ -269,7 +298,7 @@ func SetTokenCookie(w http.ResponseWriter, token, appURL string) {
 		Name:     "inboxes_user",
 		Value:    "1",
 		Path:     "/",
-		MaxAge:   7 * 24 * 60 * 60,
+		MaxAge:   int(service.SessionLifetime / time.Second),
 		HttpOnly: false,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
@@ -283,16 +312,13 @@ func SetTokenCookie(w http.ResponseWriter, token, appURL string) {
 func ClearTokenCookie(w http.ResponseWriter, appURL string) {
 	secure := strings.HasPrefix(appURL, "https")
 	c := &http.Cookie{
-		Name:     "token",
+		Name:     SessionCookie,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
-	}
-	if d := cookieDomain(appURL); d != "" {
-		c.Domain = d
 	}
 	http.SetCookie(w, c)
 
@@ -309,6 +335,18 @@ func ClearTokenCookie(w http.ResponseWriter, appURL string) {
 		m.Domain = d
 	}
 	http.SetCookie(w, m)
+}
+
+func clearLegacyCookie(w http.ResponseWriter, appURL string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     legacyCookie,
+		Path:     "/",
+		Domain:   cookieDomain(appURL),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   strings.HasPrefix(appURL, "https"),
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // RequireOwner restricts access to the instance owner (is_owner = true).
