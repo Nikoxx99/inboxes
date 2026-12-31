@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
-import type { SyncJob } from "@/lib/types";
+import { renderHook, act } from "@testing-library/react";
+import type { SyncJob, WSMessage } from "@/lib/types";
 
+let complete: (event: WSMessage) => void;
 const mockGet = vi.fn();
 const mockPost = vi.fn();
 
@@ -14,7 +15,10 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/contexts/notification-context", () => ({
   useNotifications: () => ({
-    subscribe: vi.fn(() => vi.fn()),
+    subscribe: (_: string, handler: typeof complete) => {
+      complete = handler;
+      return vi.fn();
+    },
     connected: true,
   }),
 }));
@@ -248,6 +252,32 @@ describe("useSyncJob", () => {
     expect(mockGet).toHaveBeenCalledWith("/api/sync/job-1");
     // Restore fake timers for remaining tests
     vi.useFakeTimers();
+  });
+
+  it("ignores a poll that answers after the completion event", async () => {
+    const poll = Promise.withResolvers<SyncJob>();
+    mockPost.mockResolvedValue(pendingJob);
+    mockGet.mockReturnValueOnce(poll.promise);
+    const { result } = renderHook(useSyncJob);
+    await act(async () => { await result.current.startSync(); });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    act(() => complete({event: "sync.completed"}));
+    await act(async () => poll.resolve(runningJob));
+    expect(result.current.isComplete).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(mockGet).toHaveBeenCalledOnce();
+  });
+
+  it("does not start polling if the sync request resolves after unmount", async () => {
+    const start = Promise.withResolvers<SyncJob>();
+    mockPost.mockReturnValueOnce(start.promise);
+    const { result, unmount } = renderHook(useSyncJob);
+    const request = result.current.startSync();
+    unmount();
+    start.resolve(pendingJob);
+    await request;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(mockGet).not.toHaveBeenCalled();
   });
 
   it("cleanup stops polling on unmount", async () => {
