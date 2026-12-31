@@ -109,7 +109,7 @@ function LoginForm() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.message === "email_not_verified") {
-          sessionStorage.setItem("verify-email", email);
+          try { sessionStorage.setItem("verify-email", email); } catch { /* storage blocked */ }
           router.push("/verify-email");
           return;
         }

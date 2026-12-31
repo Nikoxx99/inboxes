@@ -168,7 +168,7 @@ export default function SignupPage() {
           });
 
       if (response.requires_verification) {
-        sessionStorage.setItem("verify-email", response.email || email.trim());
+        try { sessionStorage.setItem("verify-email", response.email || email.trim()); } catch { /* storage blocked */ }
         router.push("/verify-email");
       } else if (isAuthenticated) {
         // Reload so workspace-scoped query data and the websocket start fresh.
@@ -178,7 +178,7 @@ export default function SignupPage() {
       }
     } catch (err) {
       if (err instanceof ApiError && err.message === "email_not_verified") {
-        sessionStorage.setItem("verify-email", email.trim());
+        try { sessionStorage.setItem("verify-email", email.trim()); } catch { /* storage blocked */ }
         router.push("/verify-email");
         return;
       }

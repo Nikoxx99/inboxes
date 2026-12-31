@@ -21,7 +21,12 @@ function VerifyEmailForm() {
   const [emailParam, setEmailParam] = useState("");
 
   useEffect(() => {
-    const stored = sessionStorage.getItem("verify-email") || "";
+    let stored = "";
+    try {
+      stored = sessionStorage.getItem("verify-email") || "";
+    } catch {
+      stored = "";
+    }
     if (!stored) {
       router.replace("/login");
       return;

@@ -17,33 +17,53 @@ function threadUrl(msg: WSMessage): string | null {
   return msg.thread_id ? `${base}?thread=${msg.thread_id}` : base;
 }
 
+function readDismissed(): boolean {
+  try {
+    return Boolean(localStorage.getItem(PROMPT_DISMISSED_KEY));
+  } catch {
+    return false;
+  }
+}
+
+function writeDismissed(): void {
+  try {
+    localStorage.setItem(PROMPT_DISMISSED_KEY, "1");
+  } catch {
+    // Storage blocked or quota exceeded — dismissal stays in component state
+  }
+}
+
 function NotificationPrompt() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission !== "default") return;
-    if (localStorage.getItem(PROMPT_DISMISSED_KEY)) return;
+    if (readDismissed()) return;
     setShow(true);
   }, []);
 
   if (!show) return null;
 
   function handleEnable() {
-    Notification.requestPermission().then((result) => {
-      setShow(false);
-      localStorage.setItem(PROMPT_DISMISSED_KEY, "1");
-      if (result === "granted") {
-        api.patch("/api/users/me/preferences", { desktop_notifications: true }).catch(() => {});
-      } else if (result === "denied") {
-        toast("Notifications blocked - if you're in an incognito window, try a regular browser window. Otherwise, check your browser's site settings.", { duration: 6000 });
-      }
-    });
+    Notification.requestPermission()
+      .then((result) => {
+        setShow(false);
+        writeDismissed();
+        if (result === "granted") {
+          api.patch("/api/users/me/preferences", { desktop_notifications: true }).catch(() => {});
+        } else if (result === "denied") {
+          toast("Notifications blocked - if you're in an incognito window, try a regular browser window. Otherwise, check your browser's site settings.", { duration: 6000 });
+        }
+      })
+      .catch(() => {
+        setShow(false);
+      });
   }
 
   function handleDismiss() {
     setShow(false);
-    localStorage.setItem(PROMPT_DISMISSED_KEY, "1");
+    writeDismissed();
   }
 
   return (
@@ -102,15 +122,19 @@ export function NotificationListener() {
       // Desktop notification (visible when tab is backgrounded).
       // Clicking it focuses the tab and opens the thread.
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        const notification = new Notification(from || "New email", {
-          body: subject,
-          tag: payload?.email_id ? `email-${payload.email_id}` : `email-${Date.now()}`,
-        });
-        notification.onclick = () => {
-          window.focus();
-          if (url) window.location.href = url;
-          notification.close();
-        };
+        try {
+          const notification = new Notification(from || "New email", {
+            body: subject,
+            tag: payload?.email_id ? `email-${payload.email_id}` : `email-${Date.now()}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            if (url) window.location.href = url;
+            notification.close();
+          };
+        } catch {
+          // Some mobile browsers require ServiceWorkerRegistration.showNotification
+        }
       }
 
       // In-app toast — the one sonner stack, same as the rest of the app
