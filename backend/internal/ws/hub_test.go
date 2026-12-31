@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/inboxes/backend/internal/middleware"
 )
 
 func TestNewHub_DefaultMaxConns(t *testing.T) {
@@ -354,4 +356,59 @@ func TestMaxConnsPerUser_Eviction(t *testing.T) {
 		}
 	}
 	h.mu.RUnlock()
+}
+
+func TestServeWS_AcceptsTheSessionCookie(t *testing.T) {
+	t.Parallel()
+	const secret = "0123456789abcdef0123456789abcdef"
+	h := NewHub(nil, nil, 5, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.ctx = ctx
+	go func() {
+		for {
+			select {
+			case <-h.register:
+			case <-h.unregister:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ServeWS(h, secret, "http://localhost", w, r)
+	}))
+	defer srv.Close()
+
+	token, _, err := middleware.GenerateToken(secret, "user-1", "org-1", "member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued := httptest.NewRecorder()
+	middleware.SetTokenCookie(issued, token, "http://localhost")
+
+	dial := func(header http.Header) int {
+		conn, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), header)
+		if err == nil {
+			conn.Close()
+		}
+		if resp == nil {
+			t.Fatalf("dial: %v", err)
+		}
+		return resp.StatusCode
+	}
+
+	signedIn := http.Header{}
+	for _, c := range issued.Result().Cookies() {
+		signedIn.Add("Cookie", c.Name+"="+c.Value)
+	}
+	if got := dial(signedIn); got != http.StatusSwitchingProtocols {
+		t.Errorf("session cookie: got %d, want 101", got)
+	}
+	if got := dial(http.Header{"Cookie": {"token=" + token}}); got != http.StatusSwitchingProtocols {
+		t.Errorf("previous cookie: got %d, want 101", got)
+	}
+	if got := dial(nil); got != http.StatusUnauthorized {
+		t.Errorf("no cookie: got %d, want 401", got)
+	}
 }

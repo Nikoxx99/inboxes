@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 	"github.com/inboxes/backend/internal/middleware"
 	"github.com/inboxes/backend/internal/service"
@@ -36,18 +35,16 @@ type Client struct {
 }
 
 func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *http.Request) {
-	// Auth from cookie
-	cookie, err := r.Cookie("token")
-	if err != nil {
+	claims, _ := middleware.SessionClaims(r, secret)
+	if claims == nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-
-	claims := &middleware.Claims{}
-	token, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (interface{}, error) {
-		return []byte(secret), nil
-	}, jwt.WithValidMethods([]string{"HS256"}))
-	if err != nil || !token.Valid {
+	issuedAt := time.Time{}
+	if claims.IssuedAt != nil {
+		issuedAt = claims.IssuedAt.Time
+	}
+	if service.NewTokenBlacklist(hub.rdb).IsRevoked(r.Context(), claims.ID, claims.UserID, issuedAt) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -93,10 +90,6 @@ func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *h
 		return
 	}
 
-	issuedAt := time.Time{}
-	if claims.IssuedAt != nil {
-		issuedAt = claims.IssuedAt.Time
-	}
 	tokenExp := time.Time{}
 	if claims.ExpiresAt != nil {
 		tokenExp = claims.ExpiresAt.Time

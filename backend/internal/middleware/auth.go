@@ -43,7 +43,7 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 	blacklist := service.NewTokenBlacklist(rdb)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			claims, legacy := sessionClaims(r, secret)
+			claims, legacy := SessionClaims(r, secret)
 			if claims == nil {
 				http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 				return
@@ -150,9 +150,9 @@ func AuthMiddleware(secret string, rdb *redis.Client, db *pgxpool.Pool, appURL s
 	}
 }
 
-// sessionClaims returns the claims of the first valid session cookie, and
+// SessionClaims returns the claims of the first valid session cookie, and
 // whether it came from the legacy one.
-func sessionClaims(r *http.Request, secret string) (claims *Claims, legacy bool) {
+func SessionClaims(r *http.Request, secret string) (claims *Claims, legacy bool) {
 	for _, name := range []string{SessionCookie, legacyCookie} {
 		for _, cookie := range r.CookiesNamed(name) {
 			c := &Claims{}
