@@ -11,6 +11,7 @@ RUN apk add --no-cache curl
 WORKDIR /app
 COPY --chown=appuser:appgroup --from=builder /app/.next/standalone ./
 COPY --chown=appuser:appgroup --from=builder /app/.next/static ./.next/static
+COPY --chown=appuser:appgroup --from=builder /app/public ./public
 USER appuser
 EXPOSE 3000
 ENV HOSTNAME=0.0.0.0
