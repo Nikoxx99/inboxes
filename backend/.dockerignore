@@ -2,3 +2,9 @@
 .env.*
 *.md
 .git
+.tmp
+bin
+tmp
+resend.yaml
+**/*_test.go
+internal/integration
