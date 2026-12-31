@@ -7,6 +7,10 @@ const BASE_TITLE = "Inboxes.net";
 const BADGE_SIZE = 5;
 const BADGE_COLOR = "#ef4444";
 
+// The original icon. Kept outside the hook because the link points to the
+// badged copy from the first draw on, and every inbox mounts the hook again.
+let baseFavicon: HTMLImageElement | null = null;
+
 /**
  * Updates the browser tab title and favicon badge based on unread counts.
  * - Tab title: "Inbox (3) - Inboxes.net" (current domain's unread count)
@@ -15,7 +19,6 @@ const BADGE_COLOR = "#ef4444";
 export function useUnreadBadge(pageTitle: string, domainId?: string) {
   const { unreadCounts, domains } = useDomains();
   const domainName = domains.find((d) => d.id === domainId)?.domain;
-  const baseFaviconRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const domainUnread = domainId ? (unreadCounts[domainId] || 0) : 0;
@@ -34,21 +37,23 @@ export function useUnreadBadge(pageTitle: string, domainId?: string) {
     if (!linkEl) return;
 
     // Load the base favicon once
-    if (!baseFaviconRef.current) {
+    if (!baseFavicon) {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.src = linkEl.href;
-      baseFaviconRef.current = img;
+      baseFavicon = img;
     }
 
     if (!canvasRef.current) {
       canvasRef.current = document.createElement("canvas");
     }
 
-    const img = baseFaviconRef.current;
+    const img = baseFavicon;
     const canvas = canvasRef.current;
 
     function draw() {
+      // Drawing an image that failed to load throws.
+      if (!img.naturalWidth) return;
       const size = 32;
       canvas.width = size;
       canvas.height = size;
