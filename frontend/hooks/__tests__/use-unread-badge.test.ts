@@ -100,4 +100,53 @@ describe("useUnreadBadge", () => {
     renderHook(() => useUnreadBadge("Drafts"));
     expect(document.title).toBe("Drafts - Inboxes.net");
   });
+
+  describe("favicon", () => {
+    const drawn: string[] = [];
+    let naturalWidth = 32;
+
+    beforeEach(() => {
+      vi.resetModules();
+      drawn.length = 0;
+      naturalWidth = 32;
+      vi.stubGlobal("Image", class {
+        src = "";
+        complete = true;
+        get naturalWidth() { return naturalWidth; }
+      });
+      const ctx = {
+        clearRect: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(),
+        drawImage: (img: HTMLImageElement) => {
+          if (!img.naturalWidth) throw new Error("InvalidStateError");
+          drawn.push(img.src);
+        },
+      };
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+      vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,badged");
+      const link = document.createElement("link");
+      link.rel = "icon";
+      link.href = "/favicon.ico";
+      document.head.appendChild(link);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("draws from the original icon after moving to another inbox", async () => {
+      const { useUnreadBadge: hook } = await import("../use-unread-badge");
+      setDomainsMock({ d1: 1 });
+      renderHook(() => hook("Inbox", "d1")).unmount();
+      setDomainsMock({ d1: 0 });
+      renderHook(() => hook("Inbox", "d2"));
+      expect(drawn).toHaveLength(2);
+      expect(drawn.every((src) => src.endsWith("/favicon.ico"))).toBe(true);
+    });
+
+    it("leaves the icon alone when it failed to load", async () => {
+      const { useUnreadBadge: hook } = await import("../use-unread-badge");
+      naturalWidth = 0;
+      setDomainsMock({ d1: 1 });
+      expect(() => renderHook(() => hook("Inbox", "d1"))).not.toThrow();
+      expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href).toContain("/favicon.ico");
+    });
+  });
 });
