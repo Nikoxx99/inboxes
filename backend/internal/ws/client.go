@@ -11,8 +11,8 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/inboxes/backend/internal/middleware"
 	"github.com/inboxes/backend/internal/service"
-	"github.com/inboxes/backend/internal/util"
 	"github.com/inboxes/backend/internal/store"
+	"github.com/inboxes/backend/internal/util"
 )
 
 const (
@@ -23,16 +23,17 @@ const (
 )
 
 type Client struct {
-	hub             *Hub
-	conn            *websocket.Conn
-	send            chan []byte
-	UserID          string
-	OrgID           string
-	Role            string
-	JTI             string
-	IssuedAt        time.Time
-	TokenExp        time.Time
-	AliasAddresses  []string
+	hub            *Hub
+	conn           *websocket.Conn
+	send           chan []byte
+	sessionUserID  string
+	UserID         string
+	OrgID          string
+	Role           string
+	JTI            string
+	IssuedAt       time.Time
+	TokenExp       time.Time
+	AliasAddresses []string
 }
 
 func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *http.Request) {
@@ -52,18 +53,22 @@ func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *h
 		return
 	}
 
-	// The socket may follow another workspace of the same account.
-	if target := middleware.RequestedWorkspace(r); target != "" && target != claims.OrgID {
-		if hub.store == nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		member, err := hub.store.GetAccountMembership(r.Context(), claims.UserID, target)
+	// The session belongs to the original sign-in even when the socket follows a different membership.
+	sessionUserID := claims.UserID
+	target := middleware.RequestedWorkspace(r)
+	if target == "" {
+		target = claims.OrgID
+	}
+	if hub.store != nil {
+		member, err := hub.store.GetAccountMembership(r.Context(), sessionUserID, target)
 		if err != nil || member.Status != "active" {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		claims.UserID, claims.OrgID, claims.Role = member.UserID, member.OrgID, member.Role
+	} else if target != claims.OrgID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
 	}
 
 	// Per-call upgrader that validates WebSocket origin against configured app URL
@@ -104,12 +109,13 @@ func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *h
 
 	// Load alias addresses for non-admin filtering
 	var aliasAddrs []string
-	if hub.store != nil {
-		aliasAddrs = loadUserAliases(hub.ctx, hub.store, claims.UserID)
+	if hub.store != nil && claims.Role != "admin" {
+		aliasAddrs = loadUserAliases(r.Context(), hub.store, claims.UserID)
 	}
 
 	client := &Client{
 		hub:            hub,
+		sessionUserID:  sessionUserID,
 		conn:           conn,
 		send:           make(chan []byte, 256),
 		UserID:         claims.UserID,
@@ -130,21 +136,18 @@ func ServeWS(hub *Hub, secret string, appURL string, w http.ResponseWriter, r *h
 func loadUserAliases(parent context.Context, st store.Store, userID string) []string {
 	queryCtx, queryCancel := context.WithTimeout(parent, 5*time.Second)
 	defer queryCancel()
-	rows, err := st.Q().Query(queryCtx,
-		`SELECT a.address FROM aliases a JOIN alias_users au ON au.alias_id = a.id WHERE au.user_id = $1`,
-		userID)
+	addrs, err := st.GetUserAliasAddresses(queryCtx, userID)
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
-	var addrs []string
-	for rows.Next() {
-		var addr string
-		if rows.Scan(&addr) == nil {
-			addrs = append(addrs, addr)
-		}
-	}
 	return addrs
+}
+
+// Only the hub that removed this client from the registry closes its queue.
+// WriteControl is safe while the write pump is sending a message.
+func (c *Client) stop(code int, reason string) {
+	c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(writeWait))
+	close(c.send)
 }
 
 func (c *Client) readPump() {
@@ -205,17 +208,27 @@ func (c *Client) writePump() {
 				return
 			}
 			// Check if token has been revoked
-			revokeCtx, revokeCancel := context.WithTimeout(c.hub.ctx, 5*time.Second)
-			revoked := blacklist.IsRevoked(revokeCtx, c.JTI, c.UserID, c.IssuedAt)
+			revokeCtx, revokeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			revoked := blacklist.IsRevoked(revokeCtx, c.JTI, c.sessionUserID, c.IssuedAt)
 			revokeCancel()
 			if revoked {
 				slog.Info("ws: closing connection — token revoked", "user_id", c.UserID)
 				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
-			// Refresh alias addresses for event filtering
 			if c.hub.store != nil {
-				c.AliasAddresses = loadUserAliases(c.hub.ctx, c.hub.store, c.UserID)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				member, err := c.hub.store.GetAccountMembership(ctx, c.sessionUserID, c.OrgID)
+				cancel()
+				if err != nil || member.Status != "active" || member.UserID != c.UserID || member.Role != c.Role {
+					return
+				}
+				if c.Role != "admin" {
+					aliases := loadUserAliases(context.Background(), c.hub.store, c.UserID)
+					c.hub.mu.Lock()
+					c.AliasAddresses = aliases
+					c.hub.mu.Unlock()
+				}
 			}
 		}
 	}
