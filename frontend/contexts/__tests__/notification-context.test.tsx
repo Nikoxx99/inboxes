@@ -86,3 +86,23 @@ it("does not open a new socket after unmount", () => {
   vi.advanceTimersByTime(31000);
   expect(Socket.sockets).toHaveLength(2);
 });
+
+it("replaces a half-open socket on network recovery without losing its cursor", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue({events: []});
+  const { result } = renderHook(useNotifications, {wrapper: NotificationProvider});
+  const [first] = Socket.sockets;
+  act(() => {
+    first.onopen?.();
+    result.current.setLastEventId(20);
+    window.dispatchEvent(new Event("offline"));
+    vi.advanceTimersByTime(30000);
+  });
+  expect(result.current.connected).toBe(false);
+  expect(Socket.sockets).toHaveLength(1);
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+    Socket.sockets[1].onopen?.();
+  });
+  expect(get.mock.calls[0][0]).toContain("since=20");
+  expect(result.current.connected).toBe(true);
+});

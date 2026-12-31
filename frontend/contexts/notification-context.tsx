@@ -140,9 +140,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setConnected(false);
       connect();
     };
+    const offline = () => {
+      disconnect();
+      setConnected(false);
+    };
+    const resume = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      offline();
+      connect();
+    };
     connect();
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("offline", offline);
     window.addEventListener("online", connect);
     return () => {
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", connect);
       disconnect();
     };

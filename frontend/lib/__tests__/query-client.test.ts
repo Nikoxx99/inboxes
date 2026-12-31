@@ -1,7 +1,8 @@
-import {afterEach, expect, it, vi} from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+beforeEach(() => { vi.resetModules(); });
 
 afterEach(() => {
-  vi.resetModules();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
