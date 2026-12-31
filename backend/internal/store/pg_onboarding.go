@@ -54,6 +54,7 @@ func (s *PgStore) UpsertDomain(ctx context.Context, orgID, domain, resendDomainI
 		`INSERT INTO domains (org_id, domain, resend_domain_id, status, dns_records, display_order)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (domain) WHERE status NOT IN ('deleted') DO UPDATE SET resend_domain_id = $3, status = $4, dns_records = $5, updated_at = now()
+		 WHERE domains.org_id = EXCLUDED.org_id
 		 RETURNING id`,
 		orgID, domain, resendDomainID, status, records, order,
 	).Scan(&domainID)
@@ -61,22 +62,7 @@ func (s *PgStore) UpsertDomain(ctx context.Context, orgID, domain, resendDomainI
 }
 
 func (s *PgStore) SelectDomains(ctx context.Context, orgID string, domainIDs []string) error {
-	// Hide all domains for this org
-	_, err := s.q.Exec(ctx,
-		`UPDATE domains SET hidden = true, updated_at = now() WHERE org_id = $1`,
-		orgID,
-	)
-	if err != nil {
-		return err
-	}
-	// Unhide selected domains
-	if len(domainIDs) > 0 {
-		_, err = s.q.Exec(ctx,
-			`UPDATE domains SET hidden = false, updated_at = now() WHERE org_id = $1 AND id = ANY($2)`,
-			orgID, domainIDs,
-		)
-	}
-	return err
+	return s.UpdateDomainVisibility(ctx, orgID, domainIDs)
 }
 
 func (s *PgStore) StoreWebhookConfig(ctx context.Context, orgID, webhookID string, encSecret, encIV, encTag string) error {

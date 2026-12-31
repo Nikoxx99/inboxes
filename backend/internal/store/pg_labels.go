@@ -16,14 +16,7 @@ func (s *PgStore) ListOrgLabels(ctx context.Context, orgID string) ([]map[string
 }
 
 func (s *PgStore) ReorderOrgLabels(ctx context.Context, orgID string, order []DomainOrder) error {
-	for _, item := range order {
-		if _, err := s.q.Exec(ctx,
-			`UPDATE org_labels SET display_order = $1 WHERE id = $2 AND org_id = $3`,
-			item.Order, item.ID, orgID); err != nil {
-			slog.Error("labels: reorder update failed", "label_id", item.ID, "error", err)
-		}
-	}
-	return nil
+	return s.reorder(ctx, orgID, order, `UPDATE org_labels SET display_order = items.position`)
 }
 
 func (s *PgStore) CreateOrgLabel(ctx context.Context, orgID, name string) (string, error) {

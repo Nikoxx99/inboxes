@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 )
 
 func (s *PgStore) ListDomains(ctx context.Context, orgID string, includeHidden bool) ([]map[string]any, error) {
@@ -51,14 +50,24 @@ func (s *PgStore) UpdateDomainStatus(ctx context.Context, domainID, status strin
 }
 
 func (s *PgStore) ReorderDomains(ctx context.Context, orgID string, order []DomainOrder) error {
+	return s.reorder(ctx, orgID, order, `UPDATE domains SET display_order = items.position, updated_at = now()`)
+}
+
+func (s *PgStore) reorder(ctx context.Context, orgID string, order []DomainOrder, update string) error {
+	// Duplicate IDs keep the last position in the request.
+	positions := make(map[string]int, len(order))
 	for _, item := range order {
-		if _, err := s.q.Exec(ctx,
-			`UPDATE domains SET display_order = $1, updated_at = now() WHERE id = $2 AND org_id = $3`,
-			item.Order, item.ID, orgID); err != nil {
-			slog.Error("domain: reorder update failed", "domain_id", item.ID, "error", err)
-		}
+		positions[item.ID] = item.Order
 	}
-	return nil
+	ids := make([]string, 0, len(positions))
+	ranks := make([]int, 0, len(positions))
+	for id, pos := range positions {
+		ids = append(ids, id)
+		ranks = append(ranks, pos)
+	}
+	_, err := s.q.Exec(ctx, update+` FROM unnest($1::uuid[], $2::int[]) AS items(item_id,position)
+		 WHERE id = items.item_id AND org_id = $3`, ids, ranks, orgID)
+	return err
 }
 
 func (s *PgStore) GetUnreadCounts(ctx context.Context, orgID string, role string, aliasAddrs []string) (map[string]int, error) {
@@ -103,51 +112,29 @@ func (s *PgStore) GetUnreadCounts(ctx context.Context, orgID string, role string
 }
 
 func (s *PgStore) UpdateDomainVisibility(ctx context.Context, orgID string, visibleIDs []string) error {
-	_, err := s.q.Exec(ctx,
-		`UPDATE domains SET hidden = true, updated_at = now() WHERE org_id = $1`, orgID)
-	if err != nil {
-		return err
-	}
-	if len(visibleIDs) > 0 {
-		_, err = s.q.Exec(ctx,
-			`UPDATE domains SET hidden = false, updated_at = now() WHERE org_id = $1 AND id = ANY($2)`,
-			orgID, visibleIDs)
-	}
+	_, err := s.q.Exec(ctx, `UPDATE domains SET hidden = NOT (id = ANY(COALESCE($2::uuid[],ARRAY[]::uuid[]))), updated_at = now()
+		 WHERE org_id = $1 AND status <> 'deleted'`, orgID, visibleIDs)
 	return err
 }
 
 func (s *PgStore) SyncDomains(ctx context.Context, orgID string, resendDomains []ResendDomainInfo) error {
-	resendDomainNames := make(map[string]bool, len(resendDomains))
-	for _, rd := range resendDomains {
-		resendDomainNames[rd.Name] = true
-		if _, err := s.q.Exec(ctx,
-			`INSERT INTO domains (org_id, domain, resend_domain_id, status, hidden)
-			 VALUES ($1, $2, $3, $4, true)
-			 ON CONFLICT (domain) WHERE status NOT IN ('deleted') DO UPDATE SET status = EXCLUDED.status, updated_at = now()`,
-			orgID, rd.Name, rd.ID, rd.Status); err != nil {
-			slog.Error("domain: sync upsert failed", "domain", rd.Name, "error", err)
-		}
+	names, ids, statuses := make([]string, len(resendDomains)), make([]string, len(resendDomains)), make([]string, len(resendDomains))
+	for i, d := range resendDomains {
+		names[i], ids[i], statuses[i] = d.Name, d.ID, d.Status
 	}
-
-	localRows, err := s.q.Query(ctx,
-		`SELECT id, domain, status FROM domains WHERE org_id = $1 AND status != 'deleted'`, orgID)
-	if err != nil {
-		return err
-	}
-	defer localRows.Close()
-	for localRows.Next() {
-		var localID, localDomain, localStatus string
-		if localRows.Scan(&localID, &localDomain, &localStatus) == nil {
-			if !resendDomainNames[localDomain] && localStatus != "disconnected" {
-				if _, err := s.q.Exec(ctx,
-					`UPDATE domains SET status = 'disconnected', updated_at = now() WHERE id = $1`,
-					localID); err != nil {
-					slog.Error("domain: disconnect update failed", "domain_id", localID, "error", err)
-				}
-			}
-		}
-	}
-	return nil
+	_, err := s.q.Exec(ctx, `WITH remote AS (
+		 SELECT DISTINCT ON (name) name, remote_id, state FROM unnest($2::text[], $3::text[], $4::text[])
+		 WITH ORDINALITY AS r(name, remote_id, state, ord) ORDER BY name, ord DESC
+		 ), synced AS (
+		 INSERT INTO domains (org_id, domain, resend_domain_id, status, hidden)
+		 SELECT $1, name, remote_id, state::domain_status, true FROM remote
+		 ON CONFLICT (domain) WHERE status NOT IN ('deleted') DO UPDATE
+		 SET status = EXCLUDED.status, updated_at = now() WHERE domains.org_id = EXCLUDED.org_id
+		 )
+		 UPDATE domains SET status = 'disconnected', updated_at = now()
+		 WHERE org_id = $1 AND status NOT IN ('deleted','disconnected')
+		 AND NOT EXISTS (SELECT 1 FROM remote WHERE remote.name = domains.domain)`, orgID, names, ids, statuses)
+	return err
 }
 
 func (s *PgStore) SoftDeleteDomain(ctx context.Context, domainID, orgID string) (int64, error) {
