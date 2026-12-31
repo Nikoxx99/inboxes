@@ -110,9 +110,9 @@ type SyncResult struct {
 
 // SyncJobConfig allows resuming a sync from saved cursor positions.
 type SyncJobConfig struct {
-	JobID           string // sync_jobs row ID — when set, progress is persisted to Postgres
-	SentCursor      string // resume sent pagination from this cursor
-	ReceivedCursor  string // resume received pagination from this cursor
+	JobID          string // sync_jobs row ID — when set, progress is persisted to Postgres
+	SentCursor     string // resume sent pagination from this cursor
+	ReceivedCursor string // resume received pagination from this cursor
 }
 
 // SyncProgress is sent over the progress channel during streaming sync.
@@ -129,29 +129,15 @@ type SyncProgress struct {
 	AddressCount  int `json:"address_count,omitempty"`
 }
 
-// SyncEmails imports emails without progress reporting (legacy blocking endpoint).
-func (s *SyncService) SyncEmails(ctx context.Context, orgID, adminUserID string, domains map[string]string) (*SyncResult, error) {
-	return s.syncEmailsInternal(ctx, orgID, adminUserID, domains, nil, SyncJobConfig{})
-}
-
-// SyncEmailsWithProgress imports emails and sends progress updates to the channel.
-func (s *SyncService) SyncEmailsWithProgress(ctx context.Context, orgID, adminUserID string, domains map[string]string, progress chan<- SyncProgress) (*SyncResult, error) {
-	return s.syncEmailsInternal(ctx, orgID, adminUserID, domains, progress, SyncJobConfig{})
-}
-
-// SyncEmailsWithJob imports emails, persists progress to the sync_jobs table,
-// and supports resuming from saved cursor positions.
-func (s *SyncService) SyncEmailsWithJob(ctx context.Context, orgID, adminUserID string, domains map[string]string, cfg SyncJobConfig, progress chan<- SyncProgress) (*SyncResult, error) {
-	return s.syncEmailsInternal(ctx, orgID, adminUserID, domains, progress, cfg)
-}
-
 func (s *SyncService) rateWait(ctx context.Context, orgID string) {
 	if s.limiter != nil {
 		s.limiter.WaitForOrg(ctx, orgID)
 	}
 }
 
-func (s *SyncService) syncEmailsInternal(ctx context.Context, orgID, adminUserID string, domains map[string]string, progress chan<- SyncProgress, cfg SyncJobConfig) (*SyncResult, error) {
+// SyncEmailsWithJob imports emails, persists progress to the sync_jobs table,
+// and supports resuming from saved cursor positions.
+func (s *SyncService) SyncEmailsWithJob(ctx context.Context, orgID, adminUserID string, domains map[string]string, cfg SyncJobConfig, progress chan<- SyncProgress) (*SyncResult, error) {
 	result := &SyncResult{}
 
 	emit := func(p SyncProgress) {
@@ -1022,7 +1008,6 @@ func trackOwnAddresses(discovered map[string]map[string]int, addrs []string, dom
 	}
 }
 
-
 // mapResendStatus maps Resend's last_event string to our email_status enum.
 func mapResendStatus(lastEvent string) string {
 	switch lastEvent {
@@ -1044,9 +1029,9 @@ func parseTime(s string) time.Time {
 	// Resend spec claims:  "2023-04-03T22:13:42.674981+00:00" (RFC3339 with microseconds)
 	// Handle both plus standard RFC3339 variants
 	layouts := []string{
-		"2006-01-02 15:04:05.999999+00",     // Resend actual (list endpoints)
-		"2006-01-02 15:04:05.999999+00:00",  // Resend actual with full offset
-		"2006-01-02 15:04:05+00",            // Resend without fractional seconds
+		"2006-01-02 15:04:05.999999+00",    // Resend actual (list endpoints)
+		"2006-01-02 15:04:05.999999+00:00", // Resend actual with full offset
+		"2006-01-02 15:04:05+00",           // Resend without fractional seconds
 		time.RFC3339,
 		time.RFC3339Nano,
 	}

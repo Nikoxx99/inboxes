@@ -101,6 +101,7 @@ type ThreadStore interface {
 	ListThreads(ctx context.Context, orgID, label, domainID string, role string, aliasAddrs []string, page, limit int) (threads []map[string]any, total int, err error)
 	GetThread(ctx context.Context, threadID, orgID string) (map[string]any, error)
 	GetThreadEmails(ctx context.Context, threadID, orgID string) ([]map[string]any, error)
+	VisibleThreadIDs(ctx context.Context, orgID, userID string, threadIDs []string) ([]string, error)
 	CheckThreadVisibility(ctx context.Context, threadID string, aliasLabels []string) (bool, error)
 	GetThreadDomainID(ctx context.Context, threadID, orgID string) (string, error)
 	FetchThreadSummary(ctx context.Context, threadID, orgID string) (map[string]any, error)

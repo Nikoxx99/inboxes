@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,12 +67,4 @@ func scanMaps(rows pgx.Rows) ([]map[string]any, error) {
 	return result, nil
 }
 
-// warnIfErr logs a warning if err is non-nil. Used for non-critical lookups.
-func warnIfErr(err error, msg string, args ...any) {
-	if err != nil {
-		slog.Warn(msg, append(args, "error", err)...)
-	}
-}
-
-// Ensure PgStore compiles as a Querier (it delegates to its pool/tx).
 var _ Querier = (*pgxpool.Pool)(nil)

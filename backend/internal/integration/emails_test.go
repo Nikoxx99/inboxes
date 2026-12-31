@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/inboxes/backend/internal/handler"
+	"github.com/inboxes/backend/internal/service"
 )
 
 func TestEmailInsertAndRetrieve(t *testing.T) {
@@ -413,5 +415,101 @@ func TestCancelSend_OnlySenderCanUndo(t *testing.T) {
 	h.CancelSend(w, req)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for a different user, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRetryDoesNotResetActiveSend(t *testing.T) {
+	ctx := context.Background()
+	org, user := seedOrg(t, "retry-active", "admin@retry-active.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org) })
+	d := seedDomain(t, org, "retry-active.test")
+	thread := seedThread(t, org, user, d, "Message")
+	email := seedEmail(t, org, user, d, thread, "outbound", "sender@retry-active.test", "Message")
+	job, err := testStore.CreateEmailJob(ctx, org, user, d, "send", email, thread, json.RawMessage(`{}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testRDB.LRem(ctx, "email:jobs", 0, job) })
+	h := handler.EmailHandler{Store: testStore, RDB: testRDB}
+	retry := func() int {
+		req := withClaims(httptest.NewRequest("POST", "/", nil), user, org, "admin")
+		w := httptest.NewRecorder()
+		h.Retry(w, withChiParam(req, "id", email))
+		return w.Code
+	}
+	if _, err := testPool.Exec(ctx, `UPDATE emails SET status='queued' WHERE id=$1`, email); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"pending", "running", "cancelled"} {
+		if err := testStore.UpdateEmailJobStatus(ctx, job, status, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := retry(); got != http.StatusConflict {
+			t.Errorf("retry of %s = %d", status, got)
+		}
+	}
+	if err := testStore.UpdateEmailJobStatus(ctx, job, "failed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testPool.Exec(ctx, `UPDATE emails SET status='failed', dismissed_at=now() WHERE id=$1`, email); err != nil {
+		t.Fatal(err)
+	}
+	if got := retry(); got != http.StatusAccepted {
+		t.Fatalf("failed retry = %d", got)
+	}
+	if got := retry(); got != http.StatusConflict {
+		t.Errorf("repeated retry = %d", got)
+	}
+	if n, err := testRDB.LRem(ctx, "email:jobs", 0, job).Result(); err != nil || n != 1 {
+		t.Errorf("enqueued %d times: %v", n, err)
+	}
+}
+
+func TestWorkerOnlySendsReleasedJobs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	org, user := seedOrg(t, "released", "admin@released.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org) })
+	seedOrgAPIKey(t, org)
+	d := seedDomain(t, org, "released.test")
+	thread := seedThread(t, org, user, d, "Messages")
+	newJob := func() string {
+		email := seedEmail(t, org, user, d, thread, "outbound", "sender@released.test", "Message")
+		job, err := testStore.CreateEmailJob(ctx, org, user, d, "send", email, thread, json.RawMessage(`{"subject":"hello"}`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	ready, peer, scheduled, undo := newJob(), newJob(), newJob(), newJob()
+	if _, err := testPool.Exec(ctx, `UPDATE email_jobs SET run_after=now()+interval '1 day' WHERE id=$1`, scheduled); err != nil {
+		t.Fatal(err)
+	}
+	if err := testRDB.RPush(ctx, "email:jobs", peer, ready).Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		testRDB.LRem(context.Background(), "email:jobs", 0, ready)
+		testRDB.LRem(context.Background(), "email:jobs", 0, peer)
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payloads []json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payloads); err != nil || r.URL.Path != "/emails/batch" || len(payloads) != 2 {
+			t.Errorf("expected two released jobs, got %d via %s: %v", len(payloads), r.URL.Path, err)
+		}
+		w.Write([]byte(`[{"id":"local"},{"id":"peer"}]`))
+		cancel()
+	}))
+	defer srv.Close()
+	defer service.SetResendBaseURLForTest(srv.URL)()
+	rulesWorker().Run(ctx)
+	if ctx.Err() == context.DeadlineExceeded {
+		t.Fatal("worker did not submit the released job")
+	}
+	for _, job := range []string{scheduled, undo} {
+		row, err := testStore.GetEmailJob(context.Background(), job)
+		if err != nil || row["status"] != "pending" {
+			t.Errorf("parked job status=%v err=%v", row["status"], err)
+		}
 	}
 }

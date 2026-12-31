@@ -201,22 +201,14 @@ func (h *DomainHandler) Reorder(w http.ResponseWriter, r *http.Request) {
 	claims := middleware.GetCurrentUser(r.Context())
 
 	var req struct {
-		Order []struct {
-			ID    string `json:"id"`
-			Order int    `json:"order"`
-		} `json:"order"`
+		Order []store.DomainOrder `json:"order"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
 
-	order := make([]store.DomainOrder, len(req.Order))
-	for i, item := range req.Order {
-		order[i] = store.DomainOrder{ID: item.ID, Order: item.Order}
-	}
-
-	if err := h.Store.ReorderDomains(r.Context(), claims.OrgID, order); err != nil {
+	if err := h.Store.ReorderDomains(r.Context(), claims.OrgID, req.Order); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save order")
 		return
 	}
@@ -301,6 +293,8 @@ func (h *DomainHandler) Sync(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.Store.SyncDomains(r.Context(), claims.OrgID, resendDomains); err != nil {
 		slog.Error("domain: sync failed", "org_id", claims.OrgID, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to sync domains")
+		return
 	}
 
 	// Return full domain list (including hidden) so frontend can update without a second fetch

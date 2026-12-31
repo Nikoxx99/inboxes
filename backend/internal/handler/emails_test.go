@@ -151,7 +151,7 @@ func TestSend_ValidRequestShape(t *testing.T) {
 func TestSend_TooManyRecipients(t *testing.T) {
 	t.Parallel()
 	h := &EmailHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	// Build 51 To addresses
 	addrs := make([]string, 51)
@@ -175,7 +175,7 @@ func TestSend_TooManyRecipients(t *testing.T) {
 func TestSend_BodyTooLarge(t *testing.T) {
 	t.Parallel()
 	h := &EmailHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	largeBody := strings.Repeat("x", 512*1024+1)
 	body := `{"from":"alice@example.com","to":["bob@example.com"],"subject":"Hi","html":"` + largeBody + `"}`
@@ -194,7 +194,7 @@ func TestSend_BodyTooLarge(t *testing.T) {
 func TestSend_BouncedRecipient(t *testing.T) {
 	t.Parallel()
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CheckBouncedRecipientsFn: func(ctx context.Context, orgID string, addresses []string) ([]string, error) {
 				return []string{"blocked@test.com"}, nil
 			},
@@ -216,7 +216,7 @@ func TestSend_BouncedRecipient(t *testing.T) {
 func TestSend_UnauthorizedFrom(t *testing.T) {
 	t.Parallel()
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CheckBouncedRecipientsFn: func(ctx context.Context, orgID string, addresses []string) ([]string, error) {
 				return nil, nil
 			},
@@ -242,7 +242,7 @@ func TestSend_UnauthorizedFrom(t *testing.T) {
 
 func TestSearch_EmptyQuery(t *testing.T) {
 	t.Parallel()
-	h := &EmailHandler{Store: &store.MockStore{}}
+	h := &EmailHandler{Store: &MockStore{}}
 	req := httptest.NewRequest("GET", "/emails/search?q=", nil)
 	req = withClaims(req, "user1", "org1", "admin")
 	w := httptest.NewRecorder()
@@ -258,7 +258,7 @@ func TestSearch_EmptyQuery(t *testing.T) {
 func TestSearch_ValidQuery(t *testing.T) {
 	t.Parallel()
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SearchEmailsFn: func(ctx context.Context, orgID, query, domainID, label, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				return []map[string]any{
 					{"id": "thread1", "subject": "Hello"},
@@ -291,7 +291,7 @@ func TestSearch_NonAdminAliasFiltered(t *testing.T) {
 	t.Parallel()
 	var capturedAliasAddrs []string
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserAliasAddressesFn: func(ctx context.Context, userID string) ([]string, error) {
 				return []string{"alias1@example.com", "alias2@example.com"}, nil
 			},
@@ -321,7 +321,7 @@ func TestSearch_AdminUnfiltered(t *testing.T) {
 	var capturedAliasAddrs []string
 	aliasWasCalled := false
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserAliasAddressesFn: func(ctx context.Context, userID string) ([]string, error) {
 				aliasWasCalled = true
 				return []string{"should-not-be-used@example.com"}, nil
@@ -353,7 +353,7 @@ func TestSend_ReplyHeaders(t *testing.T) {
 	t.Parallel()
 	var capturedPayload map[string]interface{}
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CheckBouncedRecipientsFn: func(ctx context.Context, orgID string, addresses []string) ([]string, error) {
 				return nil, nil
 			},
@@ -367,7 +367,7 @@ func TestSend_ReplyHeaders(t *testing.T) {
 				return "d1", nil
 			},
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					InsertEmailFn: func(ctx context.Context, threadID, userID, orgID, domainID, direction, from string, to, cc, bcc []byte, subject, html, text, status, inReplyTo string, refs []byte) (string, error) {
 						return "e1", nil
 					},
@@ -424,7 +424,7 @@ func TestSend_DomainLookupFromAddress(t *testing.T) {
 	t.Parallel()
 	var capturedDomainID string
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CheckBouncedRecipientsFn: func(ctx context.Context, orgID string, addresses []string) ([]string, error) {
 				return nil, nil
 			},
@@ -439,7 +439,7 @@ func TestSend_DomainLookupFromAddress(t *testing.T) {
 				return "resolved-d1", nil
 			},
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					CreateThreadFn: func(ctx context.Context, orgID, userID, domainID, subject string, participants []byte, snippet, lastSender string) (string, error) {
 						capturedDomainID = domainID
 						return "t1", nil
@@ -486,7 +486,7 @@ func TestSearch_Max50Results(t *testing.T) {
 		results[i] = map[string]any{"id": fmt.Sprintf("t%d", i)}
 	}
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SearchEmailsFn: func(ctx context.Context, orgID, query, domainID, label, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				return results, len(results), nil
 			},
@@ -511,7 +511,7 @@ func TestSearch_DomainFilter(t *testing.T) {
 	t.Parallel()
 	var capturedDomainID string
 	h := &EmailHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SearchEmailsFn: func(ctx context.Context, orgID, query, domainID, label, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				capturedDomainID = domainID
 				return []map[string]any{{"id": "thread1"}}, 1, nil

@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -171,9 +170,4 @@ func TestResendDirectFetch_Success(t *testing.T) {
 	if !strings.Contains(string(data), "domains") {
 		t.Errorf("ResendDirectFetch: got %q, want containing 'domains'", string(data))
 	}
-}
-
-func init() {
-	// Suppress log output during tests
-	_ = fmt.Sprintf("")
 }

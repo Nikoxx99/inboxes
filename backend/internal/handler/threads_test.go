@@ -19,7 +19,7 @@ import (
 func TestThreadList_Admin_Success(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListThreadsFn: func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				return []map[string]any{
 					{"id": "t1", "subject": "Thread 1"},
@@ -55,7 +55,7 @@ func TestThreadList_Admin_Success(t *testing.T) {
 func TestThreadList_MemberFiltered(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserAliasAddressesFn: func(ctx context.Context, userID string) ([]string, error) {
 				return []string{"user@test.com"}, nil
 			},
@@ -91,7 +91,7 @@ func TestThreadList_MemberFiltered(t *testing.T) {
 func TestThreadList_EmptyResult(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListThreadsFn: func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				return []map[string]any{}, 0, nil
 			},
@@ -120,7 +120,7 @@ func TestThreadList_EmptyResult(t *testing.T) {
 func TestThreadGet_Success(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadFn: func(ctx context.Context, threadID, orgID string) (map[string]any, error) {
 				return map[string]any{"id": "t1", "subject": "Test Thread"}, nil
 			},
@@ -159,7 +159,7 @@ func TestThreadGet_Success(t *testing.T) {
 func TestThreadGet_NotFound(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadFn: func(ctx context.Context, threadID, orgID string) (map[string]any, error) {
 				return nil, errors.New("not found")
 			},
@@ -184,7 +184,7 @@ func TestThreadArchive_Success(t *testing.T) {
 	t.Parallel()
 	removeLabelCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -222,7 +222,7 @@ func TestThreadTrash_Success(t *testing.T) {
 	addLabelCalled := false
 	trashExpiryCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -266,7 +266,7 @@ func TestThreadStar_Success(t *testing.T) {
 	t.Parallel()
 	addLabelCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -304,7 +304,7 @@ func TestThreadUnstar_Success(t *testing.T) {
 	t.Parallel()
 	removeLabelCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -346,7 +346,7 @@ func TestThreadList_Pagination(t *testing.T) {
 	t.Parallel()
 	var capturedPage, capturedLimit int
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListThreadsFn: func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				capturedPage = page
 				capturedLimit = limit
@@ -384,7 +384,7 @@ func TestThreadList_FolderFiltering(t *testing.T) {
 	t.Parallel()
 	var capturedLabel string
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListThreadsFn: func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
 				capturedLabel = label
 				return []map[string]any{}, 0, nil
@@ -411,9 +411,9 @@ func TestBulkAction_Untrash(t *testing.T) {
 	addLabelCalled := false
 	removeLabelCalls := map[string]bool{}
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					BulkAddLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 						if label == "inbox" {
 							addLabelCalled = true
@@ -424,7 +424,7 @@ func TestBulkAction_Untrash(t *testing.T) {
 						removeLabelCalls[label] = true
 						return nil
 					},
-					QFn: func() store.Querier { return &store.MockQuerier{} },
+					QFn: func() store.Querier { return &MockQuerier{} },
 				})
 			},
 		},
@@ -455,7 +455,7 @@ func TestBulkAction_Spam(t *testing.T) {
 	t.Parallel()
 	bulkAddCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkAddLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 				if label == "spam" && len(threadIDs) == 1 {
 					bulkAddCalled = true
@@ -484,7 +484,7 @@ func TestThread_Mute_Toggle(t *testing.T) {
 	t.Parallel()
 	addLabelCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -522,7 +522,7 @@ func TestThread_Unmute_Toggle(t *testing.T) {
 	t.Parallel()
 	removeLabelCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -563,7 +563,7 @@ func TestThread_MarkRead(t *testing.T) {
 	markReadCalled := false
 	markEmailsReadCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -608,7 +608,7 @@ func TestThread_MarkUnread(t *testing.T) {
 	t.Parallel()
 	markUnreadCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -648,7 +648,7 @@ func TestThread_MarkUnread(t *testing.T) {
 func TestThread_PermanentDelete_OnlyFromTrash(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -678,7 +678,7 @@ func TestThread_PermanentDelete_FromTrash_Success(t *testing.T) {
 	removeAllCalled := false
 	softDeleteCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
@@ -686,7 +686,7 @@ func TestThread_PermanentDelete_FromTrash_Success(t *testing.T) {
 				return label == "trash" // is in trash
 			},
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					RemoveAllLabelsFn: func(ctx context.Context, threadID, orgID string) error {
 						removeAllCalled = true
 						return nil
@@ -724,7 +724,7 @@ func TestBulkAction_SelectAll(t *testing.T) {
 	t.Parallel()
 	var resolvedIDs []string
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ResolveFilteredThreadIDsFn: func(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string) ([]string, error) {
 				return []string{"t1", "t2", "t3"}, nil
 			},
@@ -760,9 +760,9 @@ func TestBulkAction_MoveToTrash(t *testing.T) {
 	trashLabelAdded := false
 	expirySet := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					BulkAddLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 						if label == "trash" {
 							trashLabelAdded = true
@@ -800,7 +800,7 @@ func TestBulkAction_ApplyCustomLabel(t *testing.T) {
 	t.Parallel()
 	var capturedLabel string
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkAddLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 				capturedLabel = label
 				return nil
@@ -825,7 +825,7 @@ func TestBulkAction_RemoveCustomLabel(t *testing.T) {
 	t.Parallel()
 	var capturedLabel string
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkRemoveLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 				capturedLabel = label
 				return nil
@@ -852,7 +852,7 @@ func TestBulkAction_Mute(t *testing.T) {
 	t.Parallel()
 	muteCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkAddLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 				if label == "muted" {
 					muteCalled = true
@@ -880,7 +880,7 @@ func TestBulkAction_Mute(t *testing.T) {
 func TestBulkAction_MarkRead(t *testing.T) {
 	t.Parallel()
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkUpdateUnreadFn: func(ctx context.Context, threadIDs []string, orgID string, unread int) (int64, error) {
 				if unread != 0 {
 					t.Errorf("BulkAction(read): unread = %d, want 0", unread)
@@ -906,12 +906,12 @@ func TestThread_Spam_AddSpam(t *testing.T) {
 	t.Parallel()
 	spamAdded := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					AddLabelFn: func(ctx context.Context, threadID, orgID, label string) error {
 						if label == "spam" {
 							spamAdded = true
@@ -946,12 +946,12 @@ func TestThread_Spam_NotSpam(t *testing.T) {
 	spamRemoved := false
 	inboxAdded := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetThreadDomainIDFn: func(ctx context.Context, threadID, orgID string) (string, error) {
 				return "d1", nil
 			},
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					RemoveLabelFn: func(ctx context.Context, threadID, orgID, label string) error {
 						if label == "spam" {
 							spamRemoved = true
@@ -994,7 +994,7 @@ func TestBulkArchive_Success(t *testing.T) {
 	t.Parallel()
 	bulkRemoveCalled := false
 	h := &ThreadHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			BulkRemoveLabelFn: func(ctx context.Context, threadIDs []string, orgID, label string) error {
 				if label == "inbox" && len(threadIDs) == 2 {
 					bulkRemoveCalled = true
@@ -1021,5 +1021,19 @@ func TestBulkArchive_Success(t *testing.T) {
 	}
 	if resp["affected"].(float64) != 2 {
 		t.Errorf("BulkArchive: affected = %v, want 2", resp["affected"])
+	}
+}
+
+func TestBulkActionReportsWriteFailure(t *testing.T) {
+	fail := func(context.Context, []string, string, string) error { return errors.New("write failed") }
+	h := ThreadHandler{Store: &MockStore{BulkAddLabelFn: fail, BulkRemoveLabelFn: fail}, Bus: event.NewBus(nil, nil)}
+	for _, action := range []string{"label", "unlabel", "mute", "unmute"} {
+		body := `{"thread_ids":["t1"],"action":"` + action + `","label":"important"}`
+		req := withClaims(httptest.NewRequest("PATCH", "/", strings.NewReader(body)), "user", "org", "admin")
+		w := httptest.NewRecorder()
+		h.BulkAction(w, req)
+		if w.Code != http.StatusInternalServerError {
+			t.Errorf("%s reported %d after failed write", action, w.Code)
+		}
 	}
 }

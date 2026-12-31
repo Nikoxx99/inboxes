@@ -156,9 +156,9 @@ func TestHandleResend_DeletedOrg(t *testing.T) {
 	deletedTime := time.Now()
 
 	h := &WebhookHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			QFn: func() store.Querier {
-				return &store.MockQuerier{
+				return &MockQuerier{
 					QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
 						// Returns a non-nil deleted_at for the org
 						return &mockRow{
@@ -196,9 +196,9 @@ func TestHandleResend_NoWebhookSecret(t *testing.T) {
 	t.Parallel()
 
 	h := &WebhookHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			QFn: func() store.Querier {
-				return &store.MockQuerier{
+				return &MockQuerier{
 					QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
 						// Returns nil deleted_at (org exists and is not deleted)
 						return &mockRow{

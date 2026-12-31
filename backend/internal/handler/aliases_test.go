@@ -7,15 +7,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/inboxes/backend/internal/store"
 )
 
 func TestAliasList_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListAliasesFn: func(ctx context.Context, orgID, domainID string) ([]map[string]any, error) {
 				return []map[string]any{
 					{"id": "a1", "address": "alice@example.com"},
@@ -48,7 +46,7 @@ func TestAliasCreate_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CreateAliasFn: func(ctx context.Context, orgID, domainID, address, name string) (string, error) {
 				return "alias1", nil
 			},
@@ -79,7 +77,7 @@ func TestAliasCreate_MissingAddress(t *testing.T) {
 	t.Parallel()
 
 	h := &AliasHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 
 	body := `{"domain_id":"d1","name":"No Address"}`
@@ -101,7 +99,7 @@ func TestAliasDelete_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			DeleteAliasFn: func(ctx context.Context, aliasID, orgID string) (int64, error) {
 				return 1, nil
 			},
@@ -126,7 +124,7 @@ func TestAliasSetDefault_Success(t *testing.T) {
 	t.Parallel()
 
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SetDefaultAliasFn: func(ctx context.Context, aliasID, userID, orgID string) error {
 				return nil
 			},
@@ -149,7 +147,7 @@ func TestAliasAddUser_Success(t *testing.T) {
 	t.Parallel()
 	addCalled := false
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CheckAliasOrgFn: func(ctx context.Context, aliasID, orgID string) (int, error) {
 				return 1, nil
 			},
@@ -182,7 +180,7 @@ func TestAliasAddUser_Success(t *testing.T) {
 func TestAliasDiscoveredAddresses_Success(t *testing.T) {
 	t.Parallel()
 	h := &AliasHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListDiscoveredAddressesFn: func(ctx context.Context, orgID string) ([]map[string]any, error) {
 				return []map[string]any{
 					{"address": "unknown@example.com", "count": 5},
