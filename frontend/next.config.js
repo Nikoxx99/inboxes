@@ -2,6 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  // Images are static files; nothing needs the server-side image optimizer.
+  images: { unoptimized: true },
   experimental: {
     // Mail routes are client pages with no server data, so a visited route can
     // be reopened without asking the server again.
