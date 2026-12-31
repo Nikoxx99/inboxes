@@ -97,10 +97,10 @@ describe("ThreadList", () => {
         threads={[mkThread("t1", "Unread message", 1)]}
       />
     );
-    // Find the subject span with font-semibold class
+    // Find the subject span in bold
     const subjects = screen.getAllByText("Unread message");
     const hasBold = subjects.some(
-      (el) => el.className.includes("font-semibold")
+      (el) => el.className.includes("font-bold")
     );
     expect(hasBold).toBe(true);
   });

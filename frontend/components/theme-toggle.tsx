@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { Sun, Moon, Monitor } from "lucide-react";
 
@@ -29,13 +30,18 @@ export function ThemeIcon({ theme, className }: { theme: string | undefined; cla
   return <Monitor className={className} />;
 }
 
+const noSubscription = () => () => {};
+
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { theme: chosen, setTheme } = useTheme();
+  // The choice lives in the browser: the server draws the system icon.
+  const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  const theme = inBrowser ? chosen : undefined;
 
   return (
     <button
       onClick={() => setTheme(nextTheme(theme))}
-      className="flex items-center justify-center h-8 w-8 rounded-full bg-muted text-muted-foreground hover:bg-accent transition-colors"
+      className="flex items-center justify-center h-10 w-10 text-muted-foreground hover:bg-plate-2 hover:text-foreground transition-colors"
       title={themeLabel(theme)}
     >
       <ThemeIcon theme={theme} className="h-4 w-4" />

@@ -224,7 +224,7 @@ describe("FloatingComposeWindow", () => {
     expect(labels.length).toBeGreaterThan(0);
     const toLabels = screen.getAllByText("To");
     expect(toLabels.length).toBeGreaterThan(0);
-    const subjLabels = screen.getAllByText("Subj");
+    const subjLabels = screen.getAllByLabelText("Subject");
     expect(subjLabels.length).toBeGreaterThan(0);
   });
 

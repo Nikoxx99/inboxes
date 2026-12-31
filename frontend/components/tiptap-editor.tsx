@@ -109,7 +109,7 @@ export function TipTapEditor({
     autofocus,
     editorProps: {
       attributes: {
-        class: "text-[13px] leading-relaxed max-w-none focus:outline-none min-h-[120px] px-3 py-2 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline",
+        class: "text-[15px] leading-relaxed max-w-none focus-visible:outline-none min-h-[120px] px-4 py-3 [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_a]:text-primary [&_a]:underline",
       },
       handleKeyDown: (_view, event) => {
         if (event.key === "Escape" && !popupActiveRef.current) {
@@ -170,7 +170,7 @@ export function TipTapEditor({
 
   return (
     <div
-      className={cn("border rounded-md overflow-hidden flex flex-col", className)}
+      className={cn("border overflow-hidden flex flex-col", className)}
       onKeyDownCapture={(e) => {
         if (!popupActive) return;
         if (e.key === "ArrowDown") {
@@ -196,7 +196,7 @@ export function TipTapEditor({
         {/* Emoji autocomplete popup */}
         {popupActive && (
           <div
-            className="bg-popover border rounded-md shadow-md py-1 w-56"
+            className="edge w-56 bg-popover py-1 outline outline-1 outline-line"
             style={getPopupStyle()}
           >
             {emojiState.items.map((item, i) => (
@@ -220,7 +220,7 @@ export function TipTapEditor({
         )}
         {quotedHtml && (
           <div
-            className="text-xs text-muted-foreground border-l-2 border-muted pl-3 mx-3 mb-2 max-h-[200px] overflow-y-auto"
+            className="text-xs text-muted-foreground border-l-2 border-line pl-3 mx-4 mb-2 font-mail max-h-[200px] overflow-y-auto"
             dangerouslySetInnerHTML={{
               __html: (() => {
                 DOMPurify.addHook("afterSanitizeAttributes", (node) => { sanitizeLinkNode(node, stripTracking); });
@@ -237,31 +237,31 @@ export function TipTapEditor({
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center gap-0.5 border-t px-1 py-1 bg-muted/30 shrink-0">
+      <div className="flex items-center gap-0.5 border-t px-2 py-2 shrink-0">
         {toolbarLeft}
-        {toolbarLeft && <div className="w-px h-5 bg-border mx-1" />}
+        {toolbarLeft && <div className="mx-1 h-5 w-px bg-line" />}
         <ToolbarButton
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
           title="Bold"
         >
-          <Bold className="h-3.5 w-3.5" />
+          <Bold className="h-4 w-4" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("italic")}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           title="Italic"
         >
-          <Italic className="h-3.5 w-3.5" />
+          <Italic className="h-4 w-4" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("underline")}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           title="Underline"
         >
-          <UnderlineIcon className="h-3.5 w-3.5" />
+          <UnderlineIcon className="h-4 w-4" />
         </ToolbarButton>
-        <div className="w-px h-4 bg-border mx-0.5" />
+        <div className="mx-1 h-5 w-px bg-line" />
         <ToolbarButton
           active={editor.isActive("link")}
           onClick={() => {
@@ -276,29 +276,29 @@ export function TipTapEditor({
           }}
           title="Link"
         >
-          <LinkIcon className="h-3.5 w-3.5" />
+          <LinkIcon className="h-4 w-4" />
         </ToolbarButton>
-        <div className="w-px h-4 bg-border mx-0.5" />
+        <div className="mx-1 h-5 w-px bg-line" />
         <ToolbarButton
           active={editor.isActive("bulletList")}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           title="Bullet list"
         >
-          <List className="h-3.5 w-3.5" />
+          <List className="h-4 w-4" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("orderedList")}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           title="Numbered list"
         >
-          <ListOrdered className="h-3.5 w-3.5" />
+          <ListOrdered className="h-4 w-4" />
         </ToolbarButton>
         <ToolbarButton
           active={editor.isActive("blockquote")}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
           title="Quote"
         >
-          <Quote className="h-3.5 w-3.5" />
+          <Quote className="h-4 w-4" />
         </ToolbarButton>
         {toolbarRight && <div className="flex-1" />}
         {toolbarRight}
@@ -324,8 +324,8 @@ function ToolbarButton({
       onClick={onClick}
       title={title}
       className={cn(
-        "p-1.5 rounded hover:bg-muted transition-colors",
-        active && "bg-muted text-foreground"
+        "p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-foreground",
+        active && "bg-foreground text-background hover:bg-foreground hover:text-background"
       )}
     >
       {children}

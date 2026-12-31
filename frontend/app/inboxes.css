@@ -1,0 +1,322 @@
+/* Inboxes on top of the house style. Loaded last, after blood.css. */
+
+:root,
+.dark {
+  /* Tailwind's bg-accent is the hover plate here, never the ink. */
+  --accent: var(--plate-2);
+  --accent-foreground: var(--foreground);
+  /* What people write and read keeps the face their mail will have. */
+  --font-mail: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink-text);
+  outline-offset: 2px;
+}
+#main-content:focus,
+#main-content:focus-visible {
+  outline: none;
+}
+
+/* Quiet buttons */
+[data-slot="button"][data-variant="destructive"] {
+  background: var(--plate-2);
+  color: var(--destructive);
+  font-weight: 700;
+  &:hover {
+    background: var(--line);
+  }
+}
+[data-slot="button"][data-variant="link"] {
+  padding: 0;
+  height: auto;
+  color: var(--ink-text);
+}
+
+/* A dialog button on a plate needs its own step. */
+[data-slot="card"],
+[data-slot="dialog-content"] {
+  background: var(--plate);
+}
+[data-slot="dialog-content"] {
+  outline: 1px solid var(--line);
+}
+:is([data-slot="card"], [data-slot="dialog-content"]) select {
+  background-color: var(--background);
+}
+
+/* Native selects, checkboxes and radios in the same print. */
+select {
+  appearance: none;
+  border-color: transparent;
+  background-color: var(--plate);
+  background-image: linear-gradient(45deg, transparent 50%, var(--input) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--input) 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 -1px 0 var(--input);
+  padding-right: 2rem !important;
+  text-overflow: ellipsis;
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 -3px 0 var(--ink);
+  }
+}
+select option {
+  background: var(--plate);
+  color: var(--foreground);
+}
+input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  border: 1px solid var(--input);
+  background: transparent;
+  &:checked,
+  &:indeterminate {
+    border-color: var(--ink);
+    background: var(--ink);
+  }
+  &:checked::before {
+    content: "";
+    width: 0.65em;
+    height: 0.65em;
+    background: var(--ink-letter);
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+  &:indeterminate::before {
+    content: "";
+    width: 0.6em;
+    height: 2px;
+    background: var(--ink-letter);
+  }
+}
+
+/* Folders and settings sections: the one in use carries the edge. The stamp
+   above them belongs to Compose. */
+.folder {
+  text-transform: lowercase;
+}
+.folder:is([aria-current="page"], [aria-selected="true"]) {
+  background: var(--plate-2);
+  box-shadow: inset 3px 0 0 var(--ink);
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+/* Mail rows: a rule between them, an edge of ink on the one in use. */
+.mail-row[data-active="true"],
+.mail-row[data-selected="true"] {
+  background: var(--plate-2);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.mail-row[data-focused="true"] {
+  box-shadow: inset 3px 0 0 var(--input);
+}
+
+.ProseMirror {
+  font-family: var(--font-mail);
+  & p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+}
+
+/* The sheet a message is printed on. Mail is designed for white paper. */
+.mail-sheet {
+  font-family: var(--font-mail);
+  color: #141211;
+  background: #fff;
+}
+
+/* Menus and hints */
+[role="tooltip"],
+.hint {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* Waiting: a quarter of the square at a time. */
+.spinner {
+  background: conic-gradient(currentColor 25%, transparent 0);
+  outline: 1px solid var(--line);
+  animation: spinner 800ms steps(4, jump-none) infinite;
+}
+@keyframes spinner {
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+/* A message inside a form or panel, with the edge in its own colour. */
+.notice {
+  border-left: 2px solid currentColor;
+  background: var(--plate-2);
+}
+
+/* Native fields next to the kit's own. */
+.field:not(select) {
+  background: var(--plate);
+  box-shadow: inset 0 -1px 0 var(--input);
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 -3px 0 var(--ink);
+  }
+}
+select.bare {
+  background-color: transparent;
+  box-shadow: none;
+  &:focus-visible {
+    box-shadow: inset 0 -2px 0 var(--ink);
+  }
+}
+
+/* Settings and sign-in: sections on the page, not boxes. */
+.settings-panel [data-slot="card"] {
+  background: none;
+  border-top: 1px solid var(--line);
+  &:is(:first-child) {
+    border-top: 0;
+  }
+}
+.settings-panel :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
+  padding-inline: 0;
+}
+.settings-panel :is([data-slot="input"], [data-slot="textarea"], select, .field),
+.auth-form :is([data-slot="input"], select) {
+  background-color: var(--plate);
+}
+.auth-form [data-slot="card"] {
+  background: none;
+}
+.auth-form :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
+  padding-inline: 0;
+}
+.auth-form [data-slot="card-title"] {
+  font-size: 2rem;
+}
+.auth-form :is([data-slot="input"], [data-slot="button"]) {
+  min-height: 2.75rem;
+}
+
+/* Long reading */
+.legal {
+  h1,
+  h2 {
+    font-family: var(--font-cond);
+    font-weight: 500;
+    text-transform: uppercase;
+    line-height: 1.2;
+  }
+  h1 {
+    font-size: 2.25rem;
+    margin-bottom: 1.5rem;
+  }
+  h2 {
+    font-size: 1.4rem;
+    margin: 2.25rem 0 0.75rem;
+  }
+  p,
+  li {
+    margin-bottom: 1rem;
+    line-height: 1.7;
+  }
+  ul {
+    list-style: square;
+    padding-left: 1.25rem;
+  }
+  a {
+    color: var(--ink-text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* Status marks are drawn sharp. */
+[data-slot="badge"]::before {
+  filter: none !important;
+}
+
+/* Toasts: a plate with an edge of ink. */
+[data-sonner-toaster] {
+  font-family: var(--font-ui) !important;
+}
+[data-sonner-toast][data-styled="true"] {
+  border: 0 !important;
+  border-left: 2px solid var(--ink) !important;
+  border-radius: 0 !important;
+  background: var(--plate-2) !important;
+  color: var(--foreground) !important;
+  box-shadow: 0 0 0 1px var(--line) !important;
+}
+[data-sonner-toast][data-type="success"] {
+  border-left-color: var(--success) !important;
+}
+[data-sonner-toast][data-type="error"] {
+  border-left-color: var(--destructive) !important;
+}
+[data-sonner-toast] [data-button] {
+  border-radius: 0 !important;
+  background: var(--foreground) !important;
+  color: var(--background) !important;
+  text-transform: lowercase;
+}
+
+/* Postmark: the piece that is only ours. The heavy wear needs a large print. */
+.postmark {
+  color: var(--ink);
+  filter: url(#ink-fine);
+}
+.poster {
+  filter: url(#ink-fine);
+}
+@media (min-width: 1024px) {
+  .poster,
+  .postmark-lg {
+    filter: url(#ink-poster);
+  }
+}
+.postmark text {
+  font-family: var(--font-cond);
+  font-weight: 500;
+  fill: currentColor;
+}
+.postmark .date {
+  font-family: var(--font-poster);
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .postmark-in {
+    animation: postmark 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+@keyframes postmark {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media print {
+  .mail-sheet {
+    padding: 0 !important;
+  }
+}

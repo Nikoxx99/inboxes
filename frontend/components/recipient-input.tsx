@@ -161,7 +161,7 @@ export function RecipientInput({
     <div ref={containerRef} className="relative flex-1">
       <div
         className={cn(
-          "flex flex-wrap items-center gap-1 min-h-[28px] px-1",
+          "flex flex-wrap items-center gap-1 min-h-[36px] px-1 py-1",
           className
         )}
         onClick={() => inputRef.current?.focus()}
@@ -169,7 +169,7 @@ export function RecipientInput({
         {value.map((email) => (
           <span
             key={email}
-            className="inline-flex items-center gap-0.5 text-xs bg-muted rounded px-1.5 py-0.5 max-w-[200px]"
+            className="inline-flex items-center gap-1 bg-plate-2 px-2 py-1 text-xs max-w-[260px]"
           >
             <span className="truncate">{email}</span>
             <button
@@ -196,7 +196,7 @@ export function RecipientInput({
             if (suggestions.length > 0) setShowSuggestions(true);
           }}
           placeholder={value.length === 0 ? placeholder : ""}
-          className="flex-1 min-w-[120px] h-7 text-sm bg-transparent outline-none border-0"
+          className="h-7 min-w-[120px] flex-1 border-0 bg-transparent text-sm placeholder:text-muted-foreground focus-visible:outline-none"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={showSuggestions && suggestions.length > 0}
@@ -207,7 +207,7 @@ export function RecipientInput({
 
       {/* Suggestions dropdown */}
       {showSuggestions && suggestions.length > 0 && (
-        <div id="recipient-suggestions" role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 rounded-md border bg-popover shadow-md max-h-[200px] overflow-y-auto">
+        <div id="recipient-suggestions" role="listbox" className="absolute left-0 right-0 top-full z-50 edge max-h-[220px] bg-popover outline outline-1 outline-line overflow-y-auto">
           {suggestions.map((s, i) => (
             <button
               key={s.email}
@@ -220,7 +220,7 @@ export function RecipientInput({
                 addRecipient(s.email);
               }}
               className={cn(
-                "w-full text-left px-3 py-1.5 text-sm hover:bg-accent",
+                "w-full text-left px-3 py-2 text-[13px] hover:bg-accent",
                 i === selectedIndex && "bg-accent"
               )}
             >

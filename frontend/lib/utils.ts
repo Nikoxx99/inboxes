@@ -54,41 +54,9 @@ export function formatThreadTime(date: string | Date): string {
   });
 }
 
+/** Two letters tell apart inboxes that start alike. */
 export function getInitials(domain: string): string {
-  const parts = domain.split(".");
-  if (parts.length >= 2) {
-    return parts[0].charAt(0).toUpperCase();
-  }
-  return domain.charAt(0).toUpperCase();
-}
-
-const DOMAIN_COLORS = [
-  { bg: "bg-blue-500", text: "text-blue-500" },
-  { bg: "bg-green-500", text: "text-green-500" },
-  { bg: "bg-purple-500", text: "text-purple-500" },
-  { bg: "bg-orange-500", text: "text-orange-500" },
-  { bg: "bg-pink-500", text: "text-pink-500" },
-  { bg: "bg-teal-500", text: "text-teal-500" },
-  { bg: "bg-indigo-500", text: "text-indigo-500" },
-  { bg: "bg-rose-500", text: "text-rose-500" },
-  { bg: "bg-cyan-500", text: "text-cyan-500" },
-  { bg: "bg-amber-500", text: "text-amber-500" },
-];
-
-function domainColorIndex(domain: string): number {
-  let hash = 0;
-  for (let i = 0; i < domain.length; i++) {
-    hash = domain.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return Math.abs(hash) % DOMAIN_COLORS.length;
-}
-
-export function getDomainColor(domain: string): string {
-  return DOMAIN_COLORS[domainColorIndex(domain)].bg;
-}
-
-export function getDomainTextColor(domain: string): string {
-  return DOMAIN_COLORS[domainColorIndex(domain)].text;
+  return domain.split(".")[0].slice(0, 2).toUpperCase();
 }
 
 /**

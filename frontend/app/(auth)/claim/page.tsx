@@ -123,7 +123,7 @@ function ClaimForm() {
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
           {error && (
-            <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            <div role="alert" className="notice p-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -170,7 +170,7 @@ function ClaimForm() {
             {loading ? <Spinner className="mr-2" /> : null}
             {hasAccount ? "Accept invitation" : "Set up account"}
           </Button>
-          <a href="/login" className="text-sm text-muted-foreground hover:text-primary">
+          <a href="/login" className="text-sm text-muted-foreground hover:text-foreground">
             Back to sign in
           </a>
         </CardFooter>

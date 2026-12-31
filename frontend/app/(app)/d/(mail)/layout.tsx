@@ -174,7 +174,7 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
         {/* Skip to main content — accessibility */}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:bg-background focus:text-foreground focus:px-4 focus:py-2 focus:rounded-md focus:border focus:shadow-md"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:bg-foreground focus:px-4 focus:py-2 focus:text-background"
         >
           Skip to main content
         </a>
@@ -182,10 +182,10 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
         {sidebarOpen && (
           <div className="fixed inset-0 z-40 md:hidden">
             <div
-              className="absolute inset-0 bg-black/50"
+              className="absolute inset-0 bg-background/80"
               onClick={() => setSidebarOpen(false)}
             />
-            <div className="relative z-10 h-full shadow-xl">
+            <div className="relative z-10 h-full">
               <DomainSidebar
                 onCompose={handleCompose}
                 onOpenSettings={(tab?: string) => { setSettingsTab(tab as SettingsTab | undefined); setSettingsOpen(true); }}
@@ -204,7 +204,7 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
           {/* Mobile hamburger */}
           <button
             onClick={() => setSidebarOpen(true)}
-            className="absolute top-3.5 left-3 z-30 p-1.5 rounded-md hover:bg-muted md:hidden"
+            className="absolute top-3.5 left-3 z-30 p-1.5 hover:bg-plate-2 md:hidden"
             aria-label="Open sidebar"
           >
             <Menu className="h-5 w-5" />
@@ -215,35 +215,35 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
             <NotificationBell />
             <button
               onClick={() => setTheme(nextTheme(theme))}
-              className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title={themeLabel(theme)}
             >
               <ThemeIcon theme={theme} className="h-4 w-4" />
             </button>
             <button
               onClick={() => window.dispatchEvent(new CustomEvent("open-shortcuts-dialog"))}
-              className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title="Keyboard shortcuts (?)"
             >
               <Keyboard className="h-4 w-4" />
             </button>
             <button
               onClick={() => { setSettingsTab(undefined); setSettingsOpen(true); }}
-              className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title="Settings"
             >
               <Settings className="h-4 w-4" />
             </button>
             <button
               onClick={handleLogout}
-              className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
+              className="p-2 text-muted-foreground hover:text-destructive hover:bg-plate-2 transition-colors"
               title="Log out"
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
           {billingSuccess && (
-            <div className="bg-green-500/10 text-green-700 dark:text-green-400 text-sm text-center py-2 px-4 border-b border-green-500/20">
+            <div className="border-b bg-plate-2 px-4 py-2 text-center text-sm text-success">
               Subscription activated! You now have full access.
             </div>
           )}

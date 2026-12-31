@@ -71,12 +71,12 @@ function describeEvent(evt: NotificationEvent): string {
 
 function eventIcon(evt: NotificationEvent) {
   if (evt.event === "domain.reconnected") {
-    return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-green-500" />;
+    return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />;
   }
   if (evt.event === "email.status_updated") {
     return <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />;
   }
-  return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-yellow-500" />;
+  return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />;
 }
 
 export function NotificationBell() {
@@ -153,24 +153,24 @@ export function NotificationBell() {
     <div className="relative" ref={panelRef}>
       <button
         onClick={toggleOpen}
-        className="relative p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        className="relative p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
         title="Notifications"
         aria-label={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] leading-4 text-center font-medium">
+          <span className="absolute right-0 top-0 h-4 min-w-[16px] bg-ink px-1 text-center text-[10px] font-bold leading-4 text-ink-letter">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-1 z-50 bg-popover border rounded-md shadow-md w-80 max-h-96 overflow-y-auto">
-          <div className="px-3 py-2 border-b text-xs font-medium text-muted-foreground">
+        <div className="absolute top-full right-0 edge z-50 max-h-96 w-96 bg-popover outline outline-1 outline-line overflow-y-auto">
+          <div className="title border-b px-4 py-3 text-lg leading-tight">
             Notifications
           </div>
           {events.length === 0 ? (
-            <p className="px-3 py-6 text-xs text-muted-foreground text-center">
+            <p className="px-4 py-6 text-[13px] text-muted-foreground">
               No notifications from the last 30 days.
             </p>
           ) : (
@@ -178,8 +178,8 @@ export function NotificationBell() {
               {events.map((evt) => (
                 <li
                   key={evt.id}
-                  className={`flex items-start gap-2 px-3 py-2 text-xs border-b last:border-b-0 ${
-                    freshIds.has(evt.id) ? "bg-muted/50" : ""
+                  className={`flex items-start gap-2.5 px-4 py-3 text-xs border-b last:border-b-0 ${
+ freshIds.has(evt.id) ? "bg-plate-2" : ""
                   }`}
                 >
                   <span className="mt-0.5">{eventIcon(evt)}</span>

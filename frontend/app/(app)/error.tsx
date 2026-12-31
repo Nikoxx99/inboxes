@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { MessagePage } from "@/components/message-page";
 import { Button } from "@/components/ui/button";
 
 export default function ErrorBoundary({
@@ -15,12 +16,13 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-4 px-4 text-center">
-      <h2 className="text-lg font-semibold">Something went wrong</h2>
-      <p className="text-sm text-muted-foreground max-w-md">
-        An unexpected error occurred. Please try again.
-      </p>
-      <Button onClick={reset}>Try again</Button>
-    </div>
+    <MessagePage
+      className="h-full"
+      mark={{ place: "Inboxes", note: "Error" }}
+      title="Something went wrong"
+      action={<Button className="mt-2" onClick={reset}>Try again</Button>}
+    >
+      An unexpected error occurred. Please try again.
+    </MessagePage>
   );
 }

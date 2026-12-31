@@ -470,10 +470,7 @@ describe("OnboardingPage", () => {
 
     // Tip dot buttons should be rendered (5 tips = 5 buttons)
     // Click the third dot to switch to that tip
-    const tipDots = screen.getAllByRole("button").filter((btn) => {
-      // The tip dots are small buttons without text content
-      return btn.className.includes("rounded-full") && btn.textContent === "";
-    });
+    const tipDots = screen.getAllByRole("button", { name: /^Tip \d$/ });
     expect(tipDots.length).toBe(5);
 
     // Click the third dot (index 2) to switch to "Search across everything"

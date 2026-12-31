@@ -10,12 +10,12 @@ export default function TermsPage() {
     <main className="min-h-screen bg-background">
       <nav className="flex items-center justify-between px-6 py-4 max-w-3xl mx-auto">
         <Link href="/" className="flex items-center gap-2">
-          <span className="text-xl font-bold">Inboxes</span>
+          <span className="font-poster text-3xl uppercase leading-tight text-ink">Inboxes</span>
         </Link>
         <ThemeToggle />
       </nav>
 
-      <article className="px-6 py-12 max-w-3xl mx-auto prose prose-neutral dark:prose-invert prose-sm">
+      <article className="px-6 py-12 max-w-3xl mx-auto legal">
         <h1>Terms and Conditions</h1>
 
         <p>

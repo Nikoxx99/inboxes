@@ -228,11 +228,8 @@ describe("DomainSidebar", () => {
     });
     // All Inbox buttons should exist (mobile + desktop)
     const inboxButtons = screen.getAllByText("Inbox");
-    // At least one should have the active styling class
     const hasActive = inboxButtons.some(
-      (btn) =>
-        btn.closest("button")?.className.includes("bg-accent") ||
-        btn.closest("button")?.className.includes("font-medium")
+      (btn) => btn.closest("button")?.getAttribute("aria-current") === "page"
     );
     expect(hasActive).toBe(true);
   });

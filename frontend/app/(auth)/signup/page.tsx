@@ -6,10 +6,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
-  Check,
-  KeyRound,
-  UserRound,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -26,9 +22,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { validatePassword } from "@/lib/utils";
 
 const STEPS = [
-  { label: "Workspace", icon: Building2 },
-  { label: "Your details", icon: UserRound },
-  { label: "Password", icon: KeyRound },
+  { label: "Workspace" },
+  { label: "Your details" },
+  { label: "Password" },
 ] as const;
 
 interface SignupResponse {
@@ -209,8 +205,7 @@ export default function SignupPage() {
 
   if (checking) {
     return (
-      <Card className="overflow-hidden border-border/70 shadow-lg shadow-black/5">
-        <div className="h-1 bg-primary" />
+      <Card>
         <CardContent className="flex min-h-52 items-center justify-center gap-3 text-sm text-muted-foreground">
           <Spinner className="h-5 w-5" />
           <span role="status">Getting things ready…</span>
@@ -221,19 +216,15 @@ export default function SignupPage() {
 
   if (blocked) {
     return (
-      <Card className="overflow-hidden border-border/70 shadow-lg shadow-black/5">
-        <div className="h-1 bg-primary" />
+      <Card>
         <CardHeader className="pb-3">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
-          </div>
           <CardTitle>Registration is closed</CardTitle>
           <CardDescription>
             This Inboxes instance is invite-only. Contact your administrator to request access.
           </CardDescription>
         </CardHeader>
         <CardFooter className="pt-2">
-          <Link href="/login" className="text-sm font-medium text-primary hover:underline">
+          <Link href="/login" className="link text-sm">
             Back to sign in
           </Link>
         </CardFooter>
@@ -241,81 +232,31 @@ export default function SignupPage() {
     );
   }
 
-  const progress = ((step + 1) / visibleSteps.length) * 100;
-  const CurrentStepIcon = STEPS[step].icon;
-
   return (
-    <Card className="overflow-hidden border-border/70 shadow-xl shadow-black/5">
-      <div className="h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/70" />
-      <CardHeader className="space-y-5 pb-5 pt-6 sm:px-7">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <CurrentStepIcon className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-              Workspace setup
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">A few quick steps to get started</p>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-foreground">Step {step + 1} of {visibleSteps.length}</span>
-            <span className="text-muted-foreground">{STEPS[step].label}</span>
-          </div>
-          <div
-            className="h-1.5 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label="Signup progress"
-            aria-valuemin={1}
-            aria-valuemax={visibleSteps.length}
-            aria-valuenow={step + 1}
-            aria-valuetext={`Step ${step + 1} of ${visibleSteps.length}: ${visibleSteps[step].label}`}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+    <Card>
+      <CardHeader className="space-y-7">
+        {visibleSteps.length > 1 && (
           <ol className="grid grid-cols-3 gap-2" aria-label="Signup steps">
-            {visibleSteps.map((signupStep, index) => {
-              const StepIcon = signupStep.icon;
-              const complete = index < step;
-              const current = index === step;
-              return (
-                <li
-                  key={signupStep.label}
-                  aria-current={current ? "step" : undefined}
-                  className={`flex items-center gap-1.5 text-[11px] sm:text-xs ${
-                    current ? "font-semibold text-foreground" : complete ? "text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                      current
-                        ? "bg-primary text-primary-foreground"
-                        : complete
-                          ? "bg-primary/10 text-primary"
-                          : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {complete ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <StepIcon className="h-3 w-3" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span className="truncate">{signupStep.label}</span>
-                </li>
-              );
-            })}
+            {visibleSteps.map((signupStep, index) => (
+              <li
+                key={signupStep.label}
+                aria-current={index === step ? "step" : undefined}
+                className={`title border-b-[3px] pb-2 text-base leading-tight ${
+                  index === step
+                    ? "border-ink"
+                    : index < step
+                      ? "border-foreground"
+                      : "border-line text-muted-foreground"
+                }`}
+              >
+                {signupStep.label}
+              </li>
+            ))}
           </ol>
-        </div>
+        )}
 
         <div className="space-y-1">
-          <CardTitle id="signup-step-title" className="text-xl sm:text-2xl">
+          <CardTitle id="signup-step-title">
             {title}
           </CardTitle>
           <CardDescription>{description}</CardDescription>
@@ -323,12 +264,12 @@ export default function SignupPage() {
       </CardHeader>
 
       <form onSubmit={handleSubmit} noValidate aria-labelledby="signup-step-title">
-        <CardContent className="space-y-4 sm:px-7">
+        <CardContent className="space-y-4">
           {error && (
             <div
               role="alert"
               aria-live="assertive"
-              className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+              className="notice p-3 text-sm text-destructive"
             >
               {error}
             </div>
@@ -354,7 +295,7 @@ export default function SignupPage() {
                 You can change this later in your workspace settings.
               </p>
               {isAuthenticated && (
-                <p className="rounded-md bg-muted/70 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                <p className="bg-plate px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                   Your signed-in account will be the admin of this workspace. It starts with its own billing and Resend setup.
                 </p>
               )}
@@ -395,7 +336,7 @@ export default function SignupPage() {
                   required
                 />
               </div>
-              <p className="rounded-md bg-muted/70 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="bg-plate px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                 If this email already has an account, use that account’s current password in the next step to add this workspace.
               </p>
             </div>
@@ -427,7 +368,7 @@ export default function SignupPage() {
           )}
         </CardContent>
 
-        <CardFooter className="flex-col gap-4 pt-1 sm:px-7">
+        <CardFooter className="flex-col gap-4">
           <div className="flex w-full items-center gap-3">
             {step > 0 && (
               <Button
@@ -456,13 +397,13 @@ export default function SignupPage() {
 
           <p className="text-center text-sm text-muted-foreground">
             {isAuthenticated ? (
-              <Link href="/d" className="font-medium text-primary hover:underline">
+              <Link href="/d" className="link">
                 Back to your workspace
               </Link>
             ) : (
               <>
                 Already have an account?{" "}
-                <Link href="/login" className="font-medium text-primary hover:underline">
+                <Link href="/login" className="link">
                   Sign in
                 </Link>
               </>

@@ -4,7 +4,7 @@ import { useEffect, useCallback, useState } from "react";
 import { toast } from "sonner";
 import { useNotifications } from "@/contexts/notification-context";
 import { api } from "@/lib/api";
-import { Bell, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { WSMessage } from "@/lib/types";
 
 const PROMPT_DISMISSED_KEY = "notification_prompt_dismissed";
@@ -47,26 +47,23 @@ function NotificationPrompt() {
   }
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 max-w-sm bg-card border shadow-lg rounded-lg p-3 animate-in slide-in-from-left">
+    <div className="edge fixed bottom-4 left-4 z-50 max-w-sm bg-plate-2 p-4 outline outline-1 outline-line">
       <div className="flex items-start gap-3">
-        <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-          <Bell className="h-4 w-4 text-primary" />
-        </div>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium">Enable notifications?</p>
+          <p className="title text-lg leading-tight">Enable notifications?</p>
           <p className="text-xs text-muted-foreground mt-0.5">
             Get notified when new emails arrive.
           </p>
-          <div className="flex items-center gap-2 mt-2">
+          <div className="flex items-center mt-3 gap-4">
             <button
               onClick={handleEnable}
-              className="text-xs font-medium bg-primary text-primary-foreground px-3 py-1 rounded hover:bg-primary/90 transition-colors"
+              className="stamp px-4 py-2 text-xs"
             >
               Enable
             </button>
             <button
               onClick={handleDismiss}
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              className="text-xs lowercase text-muted-foreground hover:text-foreground"
             >
               Not now
             </button>

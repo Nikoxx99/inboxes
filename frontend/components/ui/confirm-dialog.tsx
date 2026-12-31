@@ -35,7 +35,7 @@ export function ConfirmDialog({
       >
         <div className="space-y-4">
           <div className="space-y-2">
-            <h3 id={titleId} className="text-lg font-semibold">{title}</h3>
+            <h3 id={titleId} data-slot="dialog-title">{title}</h3>
             {description && (
               <p id={descriptionId} className="text-sm text-muted-foreground">{description}</p>
             )}

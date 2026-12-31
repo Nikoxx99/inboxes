@@ -72,7 +72,7 @@ function ResetPasswordForm() {
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
           {error && (
-            <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            <div role="alert" className="notice p-3 text-sm text-destructive">
               {error}
             </div>
           )}

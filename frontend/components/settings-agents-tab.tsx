@@ -50,7 +50,7 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         </Button>
       </div>
-      <pre className="text-xs bg-muted rounded-md p-2 overflow-x-auto whitespace-pre-wrap break-all">{text}</pre>
+      <pre className="text-xs bg-plate p-3 overflow-x-auto whitespace-pre-wrap break-all">{text}</pre>
     </div>
   );
 }
@@ -152,7 +152,7 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                className="h-4 w-4 rounded border"
+                className="h-4 w-4"
                 checked={sendEnabled}
                 disabled={savingToggle}
                 onChange={(e) => toggleSend(e.target.checked)}
@@ -191,7 +191,7 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
           </div>
 
           {freshKey && (
-            <div className="rounded-md border border-amber-500/50 bg-amber-500/5 p-3 space-y-2">
+            <div className="border-l-2 border-warning bg-plate p-3 space-y-2">
               <p className="text-sm font-medium">
                 Copy this key now — it is not shown again.
               </p>
@@ -206,12 +206,12 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
               {keys.map((k) => (
                 <div
                   key={k.id}
-                  className="flex items-center justify-between rounded-lg border p-2"
+                  className="flex items-center justify-between border-t py-2.5"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate">
                       {k.name || (k.kind === "oauth" ? "OAuth connection" : "API key")}
-                      <span className="ml-2 text-xs text-muted-foreground uppercase">{k.kind}</span>
+                      <span className="ml-2 text-xs lowercase text-muted-foreground">{k.kind}</span>
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Created {new Date(k.created_at).toLocaleDateString()}

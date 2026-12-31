@@ -86,12 +86,12 @@ function VerifyEmailForm() {
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
           {error && (
-            <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            <div role="alert" className="notice p-3 text-sm text-destructive">
               {error}
             </div>
           )}
           {resendSuccess && (
-            <div className="text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/40 p-3 rounded-md">
+            <div className="text-sm notice text-success p-3">
               If this email still needs verification, a new code has been sent.
             </div>
           )}
@@ -106,7 +106,7 @@ function VerifyEmailForm() {
               placeholder="000000"
               maxLength={6}
               pattern="[0-9]{6}"
-              className="text-center text-lg tracking-widest"
+              className="h-14 text-center text-2xl font-bold tracking-[0.3em]"
               required
             />
           </div>
@@ -120,11 +120,11 @@ function VerifyEmailForm() {
             type="button"
             onClick={handleResend}
             disabled={resending}
-            className="text-sm text-muted-foreground hover:text-primary"
+            className="text-sm text-muted-foreground hover:text-foreground"
           >
             {resending ? "Sending..." : "Didn\u0027t receive a code? Resend"}
           </button>
-          <Link href="/login" className="text-sm text-primary hover:underline">
+          <Link href="/login" className="link text-sm">
             Sign in with an existing account
           </Link>
         </CardFooter>

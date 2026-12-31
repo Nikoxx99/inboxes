@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -169,22 +168,9 @@ export default function SetupPage() {
     );
   }
 
-  const brandHeader = (
-    <div className="flex flex-col items-center gap-3 mb-8">
-      <Image src="/logo.png" alt="Inboxes" width={48} height={48} className="rounded-xl" />
-      <div className="text-center">
-        <h1 className="text-2xl font-bold">Inboxes</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          The missing inbox for Resend
-        </p>
-      </div>
-    </div>
-  );
-
   if (step === "email_config") {
     return (
       <>
-      {brandHeader}
       <Card>
         <CardHeader>
           <CardTitle>Configure system email</CardTitle>
@@ -195,13 +181,13 @@ export default function SetupPage() {
         <form onSubmit={handleEmailConfigSubmit}>
           <CardContent className="space-y-4">
             {error && (
-              <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+              <div role="alert" className="notice p-3 text-sm text-destructive">
                 {error}
               </div>
             )}
 
             {!fullAccess && (
-              <div className="text-sm text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 p-3 rounded-md">
+              <div className="text-sm notice p-3 text-warning">
                 Your key appears to be send-only or couldn&apos;t fetch domains.
                 Enter a domain you&apos;ve configured in Resend manually.
               </div>
@@ -213,7 +199,7 @@ export default function SetupPage() {
                 <select
                   value={selectedDomain}
                   onChange={(e) => setSelectedDomain(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-11 w-full px-3 text-sm"
                 >
                   {domains.map((d) => (
                     <option key={d.id} value={d.name}>
@@ -250,7 +236,7 @@ export default function SetupPage() {
               />
             </div>
 
-            <div className="rounded-md bg-muted p-3 text-sm">
+            <div className="bg-plate p-3 text-sm">
               <span className="text-muted-foreground">Preview: </span>
               <span className="font-medium">
                 {fromName ? `${fromName} <${previewAddress}>` : previewAddress}
@@ -281,7 +267,6 @@ export default function SetupPage() {
 
   return (
     <>
-    {brandHeader}
     <Card>
       <CardHeader>
         <CardTitle>Set up your instance</CardTitle>
@@ -292,7 +277,7 @@ export default function SetupPage() {
       <form onSubmit={handleNext}>
         <CardContent className="space-y-4">
           {error && (
-            <div role="alert" className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
+            <div role="alert" className="notice p-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -358,7 +343,7 @@ export default function SetupPage() {
             </p>
           </div>
           {skippedKeyWarning && !systemResendKey && (
-            <div className="text-sm text-amber-700 bg-amber-50 border border-amber-200 p-3 rounded-md">
+            <div className="text-sm notice p-3 text-warning">
               Without a system Resend key, password resets and email invites
               won&apos;t work. Submit again to continue anyway.
             </div>
