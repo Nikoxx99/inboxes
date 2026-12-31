@@ -5,38 +5,6 @@ import {
   signupAndAuthenticate,
 } from "./fixtures/helpers";
 
-/**
- * Mobile viewport E2E tests.
- *
- * The app has two distinct layouts:
- *   - Mobile (< md / < 768px): Sidebar hidden by default, hamburger button opens overlay
- *   - Desktop (>= md / >= 768px): Sidebar always visible (flex)
- *
- * Key mobile DOM structure (from domain-sidebar.tsx and [domainId]/layout.tsx):
- *
- * Mobile sidebar trigger (layout.tsx):
- *   button[aria-label="Open sidebar"] with Menu icon, class "md:hidden"
- *
- * Mobile sidebar overlay (layout.tsx):
- *   Fixed overlay div (z-40 md:hidden) containing:
- *     - Backdrop div (bg-black/50)
- *     - DomainSidebar component
- *
- * Mobile sidebar content (domain-sidebar.tsx):
- *   div "flex flex-col h-full w-[85vw] max-w-[320px] bg-background md:hidden"
- *     - Header with domain name + X close button
- *     - Domain icon horizontal scroll
- *     - Compose button (full width)
- *     - Label nav (Inbox, Sent, Drafts, etc.)
- *     - Theme toggle, Keyboard shortcuts, Settings, Log out buttons
- *
- * Desktop sidebar (domain-sidebar.tsx):
- *   div "hidden md:flex h-screen"
- *     - Left strip: domain icons (72px)
- *     - Right panel: label navigation (240px)
- */
-
-// Use a mobile viewport for all tests in this describe block
 test.describe("Mobile Layout", () => {
   test.use({
     viewport: { width: 375, height: 667 },
@@ -100,23 +68,8 @@ test.describe("Mobile Layout", () => {
     const composeButton = page.locator("button:has-text('Compose'):visible").first();
     await expect(composeButton).toBeVisible({ timeout: 5000 });
 
-    // The mobile sidebar header has an X close button
-    // It is inside the mobile sidebar div, after the domain name h2
-    // The close button uses <X className="h-5 w-5" />
-    // Click the backdrop to close (simpler and more reliable)
-    // Actually, the close button is in the sidebar header — find the X icon button
-    // The DomainSidebar's mobile layout has: button onClick={onCloseSidebar} with X icon
-    // Let's click the backdrop overlay instead (bg-black/50)
-    const backdrop = page.locator("div.absolute.inset-0.bg-black\\/50");
-    if (await backdrop.isVisible()) {
-      await backdrop.click({ force: true });
-    } else {
-      // Fallback: press Escape or click outside
-      await page.keyboard.press("Escape");
-    }
-
-    // Wait for sidebar to close — hamburger should be visible again
-    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "Close sidebar" }).click();
+    await expect(composeButton).toBeHidden();
     await expect(hamburger).toBeVisible();
   });
 
@@ -154,21 +107,8 @@ test.describe("Mobile Layout", () => {
     const inboxLink = page.getByText("Inbox").first();
     await inboxLink.click();
 
-    // After clicking a label, the sidebar should auto-close
-    // The hamburger button should become visible again (sidebar dismissed)
-    await expect(hamburger).toBeVisible({ timeout: 5000 });
-
-    // The mobile sidebar compose button should no longer be visible
-    // (sidebar overlay is gone)
-    await page.waitForTimeout(500);
-    const sidebarOverlay = page.locator("div.fixed.inset-0.z-40.md\\:hidden");
-    const overlayVisible = await sidebarOverlay.isVisible().catch(() => false);
-    // Either the overlay is removed or hidden
-    if (overlayVisible) {
-      // Overlay may still exist in DOM but sidebar content is off-screen
-      // Just verify hamburger is back
-      await expect(hamburger).toBeVisible();
-    }
+    await expect(composeButton).toBeHidden();
+    await expect(hamburger).toBeVisible();
   });
 
   // -------------------------------------------------------------------------

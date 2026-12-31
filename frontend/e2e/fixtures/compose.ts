@@ -1,29 +1,11 @@
 import { Page, expect } from "@playwright/test";
 
-/**
- * Page object for the floating compose window.
- *
- * Selectors derived from FloatingComposeWindow component:
- *   - Desktop compose: div[role="dialog"][aria-label="Compose email"] (hidden md:flex)
- *   - Title bar text: "New Message"
- *   - Minimize button: button[title="Minimize"]
- *   - Close button: button[title="Close"]
- *   - From label / field: label "From"
- *   - To label / RecipientInput: label "To", inner input[role="combobox"]
- *   - Cc Bcc toggle: button with text "Cc Bcc"
- *   - Cc/Bcc fields appear after toggle
- *   - Subject <input> labelled "Subject", with the same placeholder
- *   - TipTap editor: div.ProseMirror[contenteditable="true"]
- *   - Send button: button with text "Send"
- *   - Minimized bar: fixed div with "New Message" text at bottom-right
- *   - Restore from minimized: button[aria-label="Restore compose window"]
- */
 export class ComposePage {
   constructor(private page: Page) {}
 
   /** The desktop compose dialog locator. */
   private get dialog() {
-    return this.page.locator('div[role="dialog"][aria-label="Compose email"]').last();
+    return this.page.getByRole("dialog", { name: "Compose email" }).last();
   }
 
   /** Click the Compose button in the sidebar (desktop). */
@@ -63,7 +45,7 @@ export class ComposePage {
 
   /** Click the Send button. */
   async send() {
-    await this.dialog.locator("button:has-text('Send')").click();
+    await this.dialog.getByRole("button", { name: "Send", exact: true }).click();
   }
 
   /** Click the Minimize button (desktop title bar). */
@@ -97,7 +79,7 @@ export class ComposePage {
   async expectClosed() {
     // The desktop compose dialog should not be visible
     await expect(
-      this.page.locator('div[role="dialog"][aria-label="Compose email"]').last(),
+      this.page.getByRole("dialog", { name: "Compose email" }).last(),
     ).not.toBeVisible({ timeout: 5000 });
   }
 

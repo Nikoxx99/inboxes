@@ -16,15 +16,8 @@ test.describe("Auth", () => {
   // Signup
   // -------------------------------------------------------------------------
 
-  // Self-hosted mode closes registration after the first user exists. Each
-  // signup test first checks which state the page shows and asserts the
-  // matching behavior.
-
   async function signupIsOpen(page: import("@playwright/test").Page) {
-    return page
-      .locator("#email")
-      .isVisible()
-      .catch(() => false);
+    return page.locator("#orgName").isVisible();
   }
 
   test("signup page renders form fields", async ({ page }) => {
@@ -33,12 +26,17 @@ test.describe("Auth", () => {
 
     if (await signupIsOpen(page)) {
       await expect(page.locator("#orgName")).toBeVisible();
+      await page.locator("#orgName").fill("E2E Org");
+      await page.getByRole("button", {name: "Continue"}).click();
       await expect(page.locator("#name")).toBeVisible();
       await expect(page.locator("#email")).toBeVisible();
+      await page.locator("#name").fill("Test User");
+      await page.locator("#email").fill(uniqueEmail());
+      await page.getByRole("button", {name: "Continue"}).click();
       await expect(page.locator("#password")).toBeVisible();
-      await expect(page.locator('button:has-text("Create account")')).toBeVisible();
+      await expect(page.locator('button:has-text("Create workspace")')).toBeVisible();
     } else {
-      await expect(page.getByText("Registration closed")).toBeVisible();
+      await expect(page.getByText("Registration is closed")).toBeVisible();
       await expect(page.locator('a[href="/login"]')).toBeVisible();
     }
   });
@@ -115,7 +113,7 @@ test.describe("Auth", () => {
     await expect(emailInput).toHaveAttribute("required", "");
   });
 
-  test("signup with duplicate email shows error", async ({ page }) => {
+  test("an existing account can create another workspace with its password", async ({ page }) => {
     const auth = new AuthPage(page);
     await auth.gotoSignup();
     if (!(await signupIsOpen(page))) {
@@ -128,11 +126,8 @@ test.describe("Auth", () => {
     const signupRes = await apiSignup(email, VALID_PASSWORD, "E2E Dup Org");
     expect(signupRes.ok).toBe(true);
 
-    // Attempt to signup again with the same email via UI
     await auth.signup(email, VALID_PASSWORD, "E2E Dup Org 2");
-
-    // Should show an error about the email already existing
-    await auth.expectError();
+    await auth.expectSignedUp();
   });
 
   // -------------------------------------------------------------------------

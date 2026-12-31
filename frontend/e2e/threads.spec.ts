@@ -185,9 +185,8 @@ test.describe("Thread List & Thread View", () => {
 
     await firstThread.click();
 
-    // Individual email cards: expanded emails are rendered as div.rounded-lg.border
     await expect(
-      page.locator("div.rounded-lg.border").first(),
+      page.getByRole("button", { name: /^Collapse email from / }).first(),
     ).toBeVisible({ timeout: 10000 });
   });
 
@@ -257,19 +256,9 @@ test.describe("Thread List & Thread View", () => {
     await firstThread.click();
     await expect(page.locator("h2").first()).toBeVisible({ timeout: 10000 });
 
-    // Click the back button (ArrowLeft icon in thread view header)
-    const backBtn = page.locator("button").filter({
-      has: page.locator("svg.lucide-arrow-left"),
-    });
-    const backVisible = await backBtn.isVisible().catch(() => false);
-    if (backVisible) {
-      await backBtn.click();
-      await page.waitForTimeout(500);
-      // Thread list or empty state should be visible again
-      const threadList = page.locator('div[role="list"][aria-label="Email threads"]');
-      const emptyState = page.getByText(/inbox is empty|No.*messages/i);
-      await expect(threadList.or(emptyState)).toBeVisible({ timeout: 10000 });
-    }
+    await page.getByRole("button", { name: "Back to list" }).click();
+    await expect(page.getByRole("list", { name: "Email threads" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to list" })).toBeHidden();
   });
 
   test("mute thread — bell-off icon appears", async ({ page }) => {
@@ -419,49 +408,18 @@ test.describe("Thread List & Thread View", () => {
     await firstThread.click();
     await expect(page.locator("h2").first()).toBeVisible({ timeout: 10000 });
 
-    // Wait for at least one email section to render (expanded or collapsed)
-    // Expanded emails: div.rounded-lg.border
-    // Collapsed emails: button[aria-expanded="false"] with sender name
-    const expandedEmail = page.locator("div.rounded-lg.border");
-    const collapsedEmail = page.locator('button[aria-expanded="false"]');
-    await expect(expandedEmail.or(collapsedEmail).first()).toBeVisible({ timeout: 10000 });
-
-    // If there is a collapsed email, click it to expand
-    const collapsedCount = await collapsedEmail.count();
-    if (collapsedCount > 0) {
-      const firstCollapsed = collapsedEmail.first();
-      // Verify the collapsed row shows sender name text
-      await expect(firstCollapsed).toBeVisible();
-      const senderText = await firstCollapsed.textContent();
-      expect(senderText?.length).toBeGreaterThan(0);
-
-      // Click to expand
-      await firstCollapsed.click();
-      await page.waitForTimeout(300);
-
-      // After clicking, it should now be expanded (aria-expanded="true" or a div.rounded-lg.border)
-      // The collapsed button is replaced by the expanded card
-      const expandedCount = await expandedEmail.count();
-      expect(expandedCount).toBeGreaterThanOrEqual(1);
-    } else {
-      // Only one email in the thread — it is already expanded. Verify it is interactable.
-      await expect(expandedEmail.first()).toBeVisible();
-      // Click the expanded header to collapse it, then re-expand
-      const expandedHeader = page.locator('button[aria-expanded="true"]').first();
-      const headerVisible = await expandedHeader.isVisible().catch(() => false);
-      if (headerVisible) {
-        // Collapse
-        await expandedHeader.click();
-        await page.waitForTimeout(300);
-        // Now it should be collapsed
-        const nowCollapsed = page.locator('button[aria-expanded="false"]').first();
-        await expect(nowCollapsed).toBeVisible({ timeout: 3000 });
-        // Re-expand
-        await nowCollapsed.click();
-        await page.waitForTimeout(300);
-        await expect(expandedEmail.first()).toBeVisible({ timeout: 3000 });
-      }
+    const expanded = page.getByRole("button", { name: /^Collapse email from / });
+    const collapsed = page.getByRole("button", { name: /^Expand email from / });
+    await expect(expanded.or(collapsed).first()).toBeVisible();
+    if (!(await collapsed.count())) {
+      await expanded.first().click();
+      await expect(collapsed.first()).toBeVisible();
     }
+    const before = await expanded.count();
+    await expect(collapsed.first()).not.toHaveText("");
+    await collapsed.first().click();
+    await expect(expanded).toHaveCount(before + 1);
+    await expect(expanded.first()).toHaveAttribute("aria-expanded", "true");
   });
 
   test("trash with undo toast", async ({ page }) => {
