@@ -126,6 +126,27 @@ export function DomainProvider({ children }: { children: ReactNode }) {
 
       window.dispatchEvent(new Event(WORKSPACE_WILL_CHANGE));
 
+      // The workspace left behind keeps its live order and counts. Its entry in
+      // the shared list can be a minute old and still count mail already read.
+      const liveCounts = qc.getQueryData<UnreadCounts>(queryKeys.domains.unreadCounts());
+      void qc.cancelQueries({ queryKey: queryKeys.workspaces.list() });
+      if (liveCounts) {
+        qc.setQueryData<Workspace[]>(
+          queryKeys.workspaces.list(),
+          workspacesRef.current.map((workspace) =>
+            workspace.id !== me.org_id
+              ? workspace
+              : {
+                  ...workspace,
+                  inboxes: workspace.inboxes.map((inbox) => ({
+                    ...inbox,
+                    unread: liveCounts[inbox.id] || 0,
+                  })),
+                }
+          )
+        );
+      }
+
       // These entries hold one workspace at a time. Drop requests in flight so
       // an answer for the previous workspace cannot land in the next one.
       const shared = [

@@ -108,12 +108,16 @@ export function ThreadView({
         queryKeys.threads.detail(threadId),
         (old) => (old ? { ...old, unread_count: 0 } : old)
       );
-      // Optimistic: decrement domain unread count immediately
-      qc.setQueryData<Record<string, number>>(queryKeys.domains.unreadCounts(), (old) => {
-        if (!old) return old;
-        const current = old[domainId] || 0;
-        return { ...old, [domainId]: Math.max(0, current - 1) };
-      });
+      // Optimistic: take the thread out of the inbox count. A count requested
+      // before this read would put it back, so drop it.
+      if (hasLabel(thread, "inbox") && !hasLabel(thread, "trash") && !hasLabel(thread, "spam")) {
+        void qc.cancelQueries({ queryKey: queryKeys.domains.unreadCounts(), exact: true });
+        qc.setQueryData<Record<string, number>>(queryKeys.domains.unreadCounts(), (old) => {
+          if (!old) return old;
+          const current = old[domainId] || 0;
+          return { ...old, [domainId]: Math.max(0, current - thread.unread_count) };
+        });
+      }
       api.patch(`/api/threads/${threadId}/read`)
         .then(() => qc.invalidateQueries({ queryKey: queryKeys.domains.unreadCounts() }))
         .catch(() => toast.error("Failed to mark as read"));
