@@ -47,15 +47,25 @@ const mockThread: Thread & { emails: Email[] } = {
 };
 
 let mockThreadData: (Thread & { emails: Email[] }) | null = mockThread;
+let threadActionInstances: Array<{ mutate: ReturnType<typeof vi.fn>; isPending: boolean }> = [];
+let markReadPending = false;
 
 vi.mock("@/hooks/use-threads", () => ({
   useThread: () => ({
     data: mockThreadData,
     isLoading: false,
   }),
-  useStarThread: () => ({ mutate: vi.fn() }),
-  useMuteThread: () => ({ mutate: vi.fn() }),
-  useThreadAction: () => ({ mutate: vi.fn(), isPending: false }),
+  useStarThread: () => ({ mutate: vi.fn(), isPending: false }),
+  useMuteThread: () => ({ mutate: vi.fn(), isPending: false }),
+  useThreadAction: () => {
+    const idx = threadActionInstances.length;
+    const inst = {
+      mutate: vi.fn(),
+      isPending: idx === 1 ? markReadPending : false,
+    };
+    threadActionInstances.push(inst);
+    return inst;
+  },
 }));
 
 vi.mock("@/contexts/domain-context", () => ({
@@ -175,12 +185,20 @@ vi.mock("lucide-react", () => {
   };
 });
 
-import { ThreadView } from "../thread-view";
+import {
+  ThreadView,
+  formatSenderName,
+  extractEmailAddress,
+  getReplyFromAddress,
+  getReplyRecipients,
+} from "../thread-view";
 
 describe("ThreadView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockThreadData = { ...mockThread };
+    threadActionInstances = [];
+    markReadPending = false;
   });
   afterEach(() => {
     cleanup();
@@ -329,5 +347,96 @@ describe("ThreadView", () => {
     expect(screen.getByText("(50KB)")).toBeInTheDocument();
     expect(screen.getByText("photo.png")).toBeInTheDocument();
     expect(screen.getByText("(100KB)")).toBeInTheDocument();
+  });
+
+  it("renders sender name once followed by the bare email address", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          from_address: "Mariana Ospina <mariana@cafetostado.example>",
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("Mariana Ospina")).toBeInTheDocument();
+    expect(screen.getByText("mariana@cafetostado.example")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Mariana Ospina <mariana@cafetostado.example>")
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses the first letter of the display name for quoted senders", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          from_address: '"Mariana Ospina" <mariana@cafetostado.example>',
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("M")).toBeInTheDocument();
+    expect(screen.queryByText('"')).not.toBeInTheDocument();
+  });
+
+  it("extracts bare addresses and excludes self on reply-all with display names", () => {
+    expect(formatSenderName('"Mariana Ospina" <mariana@cafetostado.example>')).toBe("Mariana Ospina");
+    expect(extractEmailAddress("Mariana Ospina <mariana@cafetostado.example>")).toBe("mariana@cafetostado.example");
+
+    const inboundEmail: Email = {
+      ...mockThread.emails[0],
+      direction: "inbound",
+      from_address: "Mariana Ospina <mariana@cafetostado.example>",
+      to_addresses: ["Nora <hola@test.com>", "Camilo <camilo@other.com>"],
+      cc_addresses: ["Ana <ana@other.com>", "Nora <HOLA@test.com>"],
+      bcc_addresses: [],
+    };
+    const fromAddr = getReplyFromAddress([inboundEmail], "test.com");
+    expect(fromAddr).toBe("hola@test.com");
+
+    const { defaultTo, defaultCc } = getReplyRecipients(inboundEmail, "replyAll", fromAddr);
+    expect(defaultTo).toEqual(["mariana@cafetostado.example"]);
+    expect(defaultCc).toEqual(["camilo@other.com", "ana@other.com"]);
+  });
+
+  it("renders Bcc: you when inbound BCC address includes a display name", () => {
+    mockThreadData = {
+      ...mockThread,
+      emails: [
+        {
+          ...mockThread.emails[0],
+          direction: "inbound",
+          to_addresses: ["someone@other.com"],
+          bcc_addresses: ["Nora <hola@test.com>"],
+        },
+      ],
+    };
+    render(<ThreadView threadId="t1" domainId="d1" />);
+    expect(screen.getByText("Bcc: you")).toBeInTheDocument();
+  });
+
+  it("marks an unread thread read once through its own useThreadAction without disabling toolbar actions", () => {
+    markReadPending = true;
+    mockThreadData = {
+      ...mockThread,
+      unread_count: 2,
+    };
+    const { rerender } = render(<ThreadView threadId="t1" domainId="d1" label="inbox" />);
+
+    expect(threadActionInstances.length).toBeGreaterThanOrEqual(2);
+    const markReadCalls = threadActionInstances.flatMap((inst) => inst.mutate.mock.calls);
+    expect(markReadCalls).toEqual([[{ threadId: "t1", action: "read" }]]);
+
+    // Toolbar buttons stay enabled while mark-as-read is pending
+    expect(screen.getByTitle("Archive")).not.toBeDisabled();
+
+    // Re-rendering the same thread must not call mark-as-read again
+    const countBefore = markReadCalls.length;
+    rerender(<ThreadView threadId="t1" domainId="d1" label="inbox" />);
+    const countAfter = threadActionInstances.flatMap((inst) => inst.mutate.mock.calls).length;
+    expect(countAfter).toBe(countBefore);
   });
 });

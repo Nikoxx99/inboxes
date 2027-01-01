@@ -81,7 +81,6 @@ func setIfNotNil[T any](m map[string]any, key string, v *T) {
 	}
 }
 
-
 // warnIfErr logs a warning if err is non-nil. Use for non-critical lookups that have a fallback.
 func warnIfErr(err error, msg string, args ...any) {
 	if err != nil {
@@ -163,12 +162,3 @@ func validateLength(value, field string, max int) error {
 	}
 	return nil
 }
-
-// escapeLIKE escapes LIKE/ILIKE metacharacters (%, _, \) in a search string.
-func escapeLIKE(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
-}
-

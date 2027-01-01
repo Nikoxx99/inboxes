@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -156,9 +157,9 @@ func TestHandleResend_DeletedOrg(t *testing.T) {
 	deletedTime := time.Now()
 
 	h := &WebhookHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			QFn: func() store.Querier {
-				return &store.MockQuerier{
+				return &MockQuerier{
 					QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
 						// Returns a non-nil deleted_at for the org
 						return &mockRow{
@@ -196,9 +197,9 @@ func TestHandleResend_NoWebhookSecret(t *testing.T) {
 	t.Parallel()
 
 	h := &WebhookHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			QFn: func() store.Querier {
-				return &store.MockQuerier{
+				return &MockQuerier{
 					QueryRowFn: func(ctx context.Context, sql string, args ...any) pgx.Row {
 						// Returns nil deleted_at (org exists and is not deleted)
 						return &mockRow{
@@ -234,5 +235,39 @@ func TestHandleResend_NoWebhookSecret(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "webhook secret not configured") {
 		t.Errorf("HandleResend(no secret): body = %q", w.Body.String())
+	}
+}
+
+// A failed insert must reach the provider as an error so it delivers the mail
+// again; only the conflict on an active job is a duplicate.
+func TestHandleEmailReceived_InsertOutcome(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		insertErr error
+		wantErr   bool
+	}{
+		"duplicate job":    {pgx.ErrNoRows, false},
+		"database failure": {errors.New("connection reset"), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := &WebhookHandler{Store: &MockStore{
+				CheckWebhookDedupFn: func(context.Context, string, string, string) (bool, error) { return false, nil },
+				QFn: func() store.Querier {
+					return &MockQuerier{QueryRowFn: func(_ context.Context, sql string, _ ...any) pgx.Row {
+						return &mockRow{scanFn: func(...interface{}) error {
+							if strings.Contains(sql, "INSERT INTO email_jobs") {
+								return tc.insertErr
+							}
+							return nil
+						}}
+					}}
+				},
+			}}
+			err := h.handleEmailReceived(context.Background(), "org", []byte(`{"email_id":"mail-1"}`))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("handleEmailReceived() error = %v, want error %v", err, tc.wantErr)
+			}
+		})
 	}
 }

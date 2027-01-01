@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/inboxes/backend/internal/service"
 	"github.com/inboxes/backend/internal/store"
 	"github.com/inboxes/backend/internal/util"
+	"github.com/jackc/pgx/v5"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -380,32 +382,36 @@ func (h *EmailHandler) Retry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Find the most recent send job for this email and reset it.
+	// Claim the latest job before resetting the email. A second retry, undo,
+	// or worker that has already claimed the job must win exclusively.
 	var jobID string
-	err = h.Store.Q().QueryRow(ctx,
-		`SELECT id FROM email_jobs WHERE email_id = $1 AND job_type = 'send'
-		 ORDER BY created_at DESC LIMIT 1`,
-		emailID,
-	).Scan(&jobID)
-	if err != nil {
-		writeError(w, http.StatusConflict, "no send job found for this email — edit the recovery draft instead")
+	err = h.Store.WithTx(ctx, func(tx store.Store) error {
+		err := tx.Q().QueryRow(ctx, `UPDATE email_jobs SET status='pending',retry_count=0,error_message='',
+		 heartbeat_at=now(),updated_at=now()
+		 WHERE id=(SELECT id FROM email_jobs WHERE org_id=$1 AND email_id=$2 AND job_type='send' ORDER BY created_at DESC LIMIT 1)
+		 AND run_after IS NULL AND (status IN ('failed','completed')
+		 OR (status='pending' AND updated_at < now() - interval '5 minutes'))
+		 RETURNING id`, claims.OrgID, emailID).Scan(&jobID)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Q().Exec(ctx, `UPDATE emails SET status='queued',dismissed_at=NULL,updated_at=now()
+		 WHERE id=$1 AND org_id=$2 AND status=$3`, emailID, claims.OrgID, status)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusConflict, "no retryable send job found for this email")
 		return
 	}
-
-	if _, err := h.Store.Q().Exec(ctx,
-		`UPDATE email_jobs SET status = 'pending', retry_count = 0, error_message = '',
-		        heartbeat_at = now(), updated_at = now() WHERE id = $1`,
-		jobID,
-	); err != nil {
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to reset send job")
 		return
-	}
-	// A retry un-dismisses the email: the user acts on it again.
-	if _, err := h.Store.Q().Exec(ctx,
-		`UPDATE emails SET status = 'queued', dismissed_at = NULL, updated_at = now() WHERE id = $1`,
-		emailID,
-	); err != nil {
-		slog.Error("email retry: failed to reset email status", "email_id", emailID, "error", err)
 	}
 	if err := h.RDB.LPush(ctx, "email:jobs", jobID).Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to queue send job")

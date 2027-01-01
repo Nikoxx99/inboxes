@@ -101,6 +101,7 @@ type ThreadStore interface {
 	ListThreads(ctx context.Context, orgID, label, domainID string, role string, aliasAddrs []string, page, limit int) (threads []map[string]any, total int, err error)
 	GetThread(ctx context.Context, threadID, orgID string) (map[string]any, error)
 	GetThreadEmails(ctx context.Context, threadID, orgID string) ([]map[string]any, error)
+	VisibleThreadIDs(ctx context.Context, orgID, userID string, threadIDs []string) ([]string, error)
 	CheckThreadVisibility(ctx context.Context, threadID string, aliasLabels []string) (bool, error)
 	GetThreadDomainID(ctx context.Context, threadID, orgID string) (string, error)
 	FetchThreadSummary(ctx context.Context, threadID, orgID string) (map[string]any, error)
@@ -273,7 +274,6 @@ type ContactStore interface {
 type WebhookStore interface {
 	GetOrgWebhookSecret(ctx context.Context, orgID string) (encSecret, encIV, encTag string, plainSecret *string, err error)
 	CheckWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) (bool, error)
-	InsertWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) error
 	UpdateEmailStatus(ctx context.Context, orgID, resendEmailID, status string) (int64, error)
 	GetEmailThreadByResendID(ctx context.Context, orgID, resendEmailID string) (emailID, threadID, domainID string, err error)
 	InsertBounce(ctx context.Context, orgID, address, bounceType string) error

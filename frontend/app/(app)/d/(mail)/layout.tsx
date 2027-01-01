@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import {
   DndContext,
@@ -15,11 +15,8 @@ import {
 import { useDomains } from "@/contexts/domain-context";
 import { EmailWindowProvider, useEmailWindow } from "@/contexts/email-window-context";
 import { useThreadAction, useBulkAction } from "@/hooks/use-threads";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
-import dynamic from "next/dynamic";
 import { DomainSidebar } from "@/components/domain-sidebar";
-import { FloatingComposeWindow } from "@/components/floating-compose-window";
 import type { Tab as SettingsTab } from "@/components/settings-modal";
 import { NotificationListener } from "@/components/notification-listener";
 import { NotificationBell } from "@/components/notification-bell";
@@ -32,9 +29,14 @@ import { Menu, Settings, Keyboard, LogOut } from "lucide-react";
 import { nextTheme, themeLabel, ThemeIcon } from "@/components/theme-toggle";
 import type { Thread } from "@/lib/types";
 
-const SettingsModal = dynamic(
-  () => import("@/components/settings-modal").then((m) => m.SettingsModal),
-  { ssr: false }
+const loadSettingsModal = () => import("@/components/settings-modal");
+const SettingsModal = lazy(() =>
+  loadSettingsModal().then((m) => ({ default: m.SettingsModal }))
+);
+
+const loadComposeWindow = () => import("@/components/floating-compose-window");
+const FloatingComposeWindow = lazy(() =>
+  loadComposeWindow().then((m) => ({ default: m.FloatingComposeWindow }))
 );
 
 function DomainLayoutInner({ children }: { children: React.ReactNode }) {
@@ -56,29 +58,49 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
   const loading = !mounted || domainsLoading;
-  const { openCompose } = useEmailWindow();
+  const { composeState, openCompose } = useEmailWindow();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [draggedThread, setDraggedThread] = useState<Thread | null>(null);
+  const [dragged, setDragged] = useState<{ thread: Thread; count: number } | null>(null);
   const [billingSuccess, setBillingSuccess] = useState(false);
+  const loggingOutRef = useRef(false);
   const { theme, setTheme } = useTheme();
   useBroadcastSync();
 
   async function handleLogout() {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
     try { await api.post("/api/auth/logout"); } catch { /* redirect regardless */ }
     window.location.href = "/login";
   }
 
-  // Handle Stripe checkout success redirect
+  // Handle Stripe checkout success redirect. Keep the timer in a separate
+  // effect so router.replace updating searchParams does not cancel it.
   useEffect(() => {
     if (searchParams.get("billing") === "success") {
       setBillingSuccess(true);
       router.replace(`/d/${domainId}/inbox`);
-      const timer = setTimeout(() => setBillingSuccess(false), 5000);
-      return () => clearTimeout(timer);
     }
   }, [searchParams, domainId, router]);
+
+  useEffect(() => {
+    if (!billingSuccess) return;
+    const timer = setTimeout(() => setBillingSuccess(false), 5000);
+    return () => clearTimeout(timer);
+  }, [billingSuccess]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSidebarOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
 
   const mouseSensor = useSensor(MouseSensor, {
     activationConstraint: { distance: 8 },
@@ -115,23 +137,68 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
     setSettingsOpen(false);
   }, [orgId]);
 
-  function handleCompose() {
+  const handleCompose = useCallback(() => {
     openCompose();
-  }
+  }, [openCompose]);
+
+  const composePrefetchedRef = useRef(false);
+  const prefetchCompose = useCallback(() => {
+    if (composePrefetchedRef.current) return;
+    composePrefetchedRef.current = true;
+    void loadComposeWindow();
+  }, []);
+
+  const settingsPrefetchedRef = useRef(false);
+  const prefetchSettings = useCallback(() => {
+    if (settingsPrefetchedRef.current) return;
+    settingsPrefetchedRef.current = true;
+    void loadSettingsModal();
+  }, []);
+
+  const handleOpenSettings = useCallback((tab?: string) => {
+    setSettingsTab(tab as SettingsTab | undefined);
+    setSettingsOpen(true);
+  }, []);
+
+  const handleCloseSidebar = useCallback(() => {
+    setSidebarOpen(false);
+  }, []);
+
+  // Warm the compose chunk once the mail view is idle so clicking Compose or Reply feels instant.
+  useEffect(() => {
+    if (loading || composePrefetchedRef.current) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(prefetchCompose, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(prefetchCompose, 1500);
+    return () => clearTimeout(timer);
+  }, [loading, prefetchCompose]);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const thread = event.active.data.current?.thread as Thread | undefined;
-    if (thread) setDraggedThread(thread);
+    const threadIds = (event.active.data.current?.threadIds as string[]) || [];
+    if (thread) setDragged({ thread, count: Math.max(1, threadIds.length) });
   }, []);
 
-  const actionMutation = useThreadAction();
-  const bulkMutation = useBulkAction();
+  const handleDragCancel = useCallback(() => {
+    setDragged(null);
+  }, []);
+
+  const { mutate: actionMutate } = useThreadAction();
+  const { mutate: bulkMutate } = useBulkAction();
 
   // Drops route through the shared mutation hooks, so the list updates
   // optimistically and the user gets a toast with Undo.
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
-      setDraggedThread(null);
+      setDragged(null);
       const { active, over } = event;
       if (!over) return;
 
@@ -140,19 +207,19 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
       const thread = active.data.current?.thread as Thread | undefined;
 
       if (threadIds.length > 1) {
-        bulkMutation.mutate({
+        bulkMutate({
           threadIds,
           action: "move",
           label: targetLabel,
         });
       } else if (thread) {
-        actionMutation.mutate({
+        actionMutate({
           threadId: thread.id,
           action: `move:${targetLabel}`,
         });
       }
     },
-    [actionMutation, bulkMutation]
+    [actionMutate, bulkMutate]
   );
 
   if (loading) {
@@ -168,6 +235,7 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
       sensors={sensors}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
       accessibility={{ screenReaderInstructions: { draggable: "Drag to move between folders, or press V to open the move dialog" } }}
     >
       <div className="flex h-full">
@@ -183,13 +251,15 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
           <div className="fixed inset-0 z-40 md:hidden">
             <div
               className="absolute inset-0 bg-background/80"
-              onClick={() => setSidebarOpen(false)}
+              onClick={handleCloseSidebar}
             />
             <div className="relative z-10 h-full">
               <DomainSidebar
                 onCompose={handleCompose}
-                onOpenSettings={(tab?: string) => { setSettingsTab(tab as SettingsTab | undefined); setSettingsOpen(true); }}
-                onCloseSidebar={() => setSidebarOpen(false)}
+                onComposeIntent={prefetchCompose}
+                onOpenSettings={handleOpenSettings}
+                onSettingsIntent={prefetchSettings}
+                onCloseSidebar={handleCloseSidebar}
               />
             </div>
           </div>
@@ -197,12 +267,18 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
 
         {/* Desktop sidebar */}
         <div className="hidden md:flex print:hidden">
-          <DomainSidebar onCompose={handleCompose} onOpenSettings={(tab?: string) => { setSettingsTab(tab as SettingsTab | undefined); setSettingsOpen(true); }} />
+          <DomainSidebar
+            onCompose={handleCompose}
+            onComposeIntent={prefetchCompose}
+            onOpenSettings={handleOpenSettings}
+            onSettingsIntent={prefetchSettings}
+          />
         </div>
 
         <main id="main-content" className="flex-1 overflow-hidden relative" tabIndex={-1}>
           {/* Mobile hamburger */}
           <button
+            type="button"
             onClick={() => setSidebarOpen(true)}
             className="absolute top-3.5 left-3 z-30 p-1.5 hover:bg-plate-2 md:hidden"
             aria-label="Open sidebar"
@@ -214,30 +290,40 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
           <div className="hidden md:flex print:hidden absolute top-0 right-0 z-20 h-14 items-center gap-1 pr-3">
             <NotificationBell />
             <button
+              type="button"
               onClick={() => setTheme(nextTheme(theme))}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title={themeLabel(theme)}
+              aria-label={themeLabel(theme)}
             >
               <ThemeIcon theme={theme} className="h-4 w-4" />
             </button>
             <button
+              type="button"
               onClick={() => window.dispatchEvent(new CustomEvent("open-shortcuts-dialog"))}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
             >
               <Keyboard className="h-4 w-4" />
             </button>
             <button
-              onClick={() => { setSettingsTab(undefined); setSettingsOpen(true); }}
+              type="button"
+              onPointerEnter={prefetchSettings}
+              onFocus={prefetchSettings}
+              onClick={() => handleOpenSettings()}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-plate-2 transition-colors"
               title="Settings"
+              aria-label="Settings"
             >
               <Settings className="h-4 w-4" />
             </button>
             <button
+              type="button"
               onClick={handleLogout}
               className="p-2 text-muted-foreground hover:text-destructive hover:bg-plate-2 transition-colors"
               title="Log out"
+              aria-label="Log out"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -255,13 +341,29 @@ function DomainLayoutInner({ children }: { children: React.ReactNode }) {
             children
           )}
         </main>
-        <FloatingComposeWindow />
-        <SettingsModal key={orgId} open={settingsOpen} onOpenChange={(v) => { setSettingsOpen(v); if (!v) setSettingsTab(undefined); }} defaultTab={settingsTab} />
+        {composeState !== "closed" && (
+          <Suspense fallback={null}>
+            <FloatingComposeWindow />
+          </Suspense>
+        )}
+        {settingsOpen && (
+          <Suspense fallback={null}>
+            <SettingsModal
+              key={orgId}
+              open={settingsOpen}
+              onOpenChange={(v) => {
+                setSettingsOpen(v);
+                if (!v) setSettingsTab(undefined);
+              }}
+              defaultTab={settingsTab}
+            />
+          </Suspense>
+        )}
         <NotificationListener />
         <KeyboardShortcuts onCompose={handleCompose} />
       </div>
       <DragOverlay dropAnimation={null}>
-        {draggedThread && <DragPreview thread={draggedThread} />}
+        {dragged && <DragPreview thread={dragged.thread} count={dragged.count} />}
       </DragOverlay>
     </DndContext>
   );

@@ -23,11 +23,12 @@ export default function ForgotPasswordPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
 
     try {
-      await api.post("/api/auth/forgot-password", { email });
+      await api.post("/api/auth/forgot-password", { email: email.trim() });
       setSent(true);
     } catch (err) {
       if (err instanceof ApiError) {

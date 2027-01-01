@@ -47,26 +47,32 @@ export default function SetupPage() {
 
   // Redirect if setup is not needed
   useEffect(() => {
+    let active = true;
     async function check() {
       try {
         const status = await api.get<{ needs_setup: boolean; commercial: boolean }>(
           "/api/setup/status"
         );
+        if (!active) return;
         if (!status.needs_setup || status.commercial) {
           router.replace("/login");
           return;
         }
       } catch {
-        router.replace("/login");
+        if (active) router.replace("/login");
         return;
       }
-      setChecking(false);
+      if (active) setChecking(false);
     }
     check();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   async function handleNext(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || validating) return;
     setError("");
 
     const pwError = validatePassword(password);
@@ -138,20 +144,22 @@ export default function SetupPage() {
 
   async function handleEmailConfigSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
 
-    const domain = fullAccess ? selectedDomain : manualDomain;
+    const domain = (fullAccess ? selectedDomain : manualDomain).trim();
+    const trimmedPrefix = prefix.trim();
     if (!domain) {
       setError("Please enter or select a domain");
       return;
     }
-    if (!prefix) {
+    if (!trimmedPrefix) {
       setError("Please enter an address prefix");
       return;
     }
 
-    const fromAddress = `${prefix}@${domain}`;
-    await handleSubmit(fromAddress, fromName);
+    const fromAddress = `${trimmedPrefix}@${domain}`;
+    await handleSubmit(fromAddress, fromName.trim());
   }
 
   const previewAddress = fullAccess
@@ -170,7 +178,6 @@ export default function SetupPage() {
 
   if (step === "email_config") {
     return (
-      <>
       <Card>
         <CardHeader>
           <CardTitle>Configure system email</CardTitle>
@@ -194,9 +201,12 @@ export default function SetupPage() {
             )}
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Domain</label>
+              <label htmlFor="setup-domain" className="text-sm font-medium">
+                Domain
+              </label>
               {fullAccess ? (
                 <select
+                  id="setup-domain"
                   value={selectedDomain}
                   onChange={(e) => setSelectedDomain(e.target.value)}
                   className="h-11 w-full px-3 text-sm"
@@ -209,6 +219,7 @@ export default function SetupPage() {
                 </select>
               ) : (
                 <Input
+                  id="setup-domain"
                   value={manualDomain}
                   onChange={(e) => setManualDomain(e.target.value)}
                   placeholder="yourdomain.com"
@@ -218,8 +229,11 @@ export default function SetupPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Address prefix</label>
+              <label htmlFor="setup-prefix" className="text-sm font-medium">
+                Address prefix
+              </label>
               <Input
+                id="setup-prefix"
                 value={prefix}
                 onChange={(e) => setPrefix(e.target.value)}
                 placeholder="noreply"
@@ -228,8 +242,11 @@ export default function SetupPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">From name</label>
+              <label htmlFor="setup-from-name" className="text-sm font-medium">
+                From name
+              </label>
               <Input
+                id="setup-from-name"
                 value={fromName}
                 onChange={(e) => setFromName(e.target.value)}
                 placeholder="Inboxes"
@@ -261,12 +278,10 @@ export default function SetupPage() {
           </CardFooter>
         </form>
       </Card>
-      </>
     );
   }
 
   return (
-    <>
     <Card>
       <CardHeader>
         <CardTitle>Set up your instance</CardTitle>
@@ -361,6 +376,5 @@ export default function SetupPage() {
         </CardFooter>
       </form>
     </Card>
-    </>
   );
 }

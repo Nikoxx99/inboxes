@@ -66,7 +66,10 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 
 vi.mock("@/lib/query-keys", () => ({
-  queryKeys: { users: { all: ["users"], me: () => ["users", "me"] } },
+  queryKeys: {
+    users: { all: ["users"], me: () => ["users", "me"] },
+    labels: { list: (id: string) => ["labels", id] },
+  },
 }));
 
 // Mock the rich editor as a plain textarea
@@ -88,6 +91,7 @@ vi.mock("@/contexts/app-config-context", () => ({
 
 vi.mock("@/contexts/domain-context", () => ({
   useDomains: () => ({
+    orgId: "org1",
     activeDomain: { id: "d1", domain: "test.com" },
     domains: [{ id: "d1", domain: "test.com" }],
     refreshDomains: vi.fn().mockResolvedValue(undefined),
@@ -135,6 +139,7 @@ vi.mock("lucide-react", () => {
   return {
     Bot: icon("bot"),
     Check: icon("check"),
+    Copy: icon("copy"),
     Minus: icon("minus"),
     RefreshCw: icon("refresh"),
     User: icon("user"),
@@ -786,6 +791,94 @@ describe("SettingsModal", () => {
       expect(api.patch).toHaveBeenCalledWith("/api/orgs/settings", expect.objectContaining({
         name: "New Org Name",
       }));
+    });
+  });
+
+  it("loads tab data immediately when opened with defaultTab='labels'", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/api/users/me") {
+        return Promise.resolve({
+          id: "u1", org_id: "org1", email: "admin@test.com",
+          name: "Admin User", role: "admin", status: "active", is_owner: true,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url === "/api/domains/all") return Promise.resolve([]);
+      if (url === "/api/labels") return Promise.resolve([{ id: "l1", name: "Priority" }]);
+      return Promise.resolve({});
+    });
+
+    render(<SettingsModal {...defaultProps} defaultTab="labels" />);
+    await waitFor(() => {
+      expect(screen.getByText("Priority")).toBeInTheDocument();
+    });
+  });
+
+  it("cancels inline label rename on Escape without patching or closing", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/api/users/me") {
+        return Promise.resolve({
+          id: "u1", org_id: "org1", email: "admin@test.com",
+          name: "Admin User", role: "admin", status: "active", is_owner: true,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url === "/api/domains/all") return Promise.resolve([]);
+      if (url === "/api/labels") return Promise.resolve([{ id: "l1", name: "Work" }]);
+      return Promise.resolve({});
+    });
+
+    render(<SettingsModal {...defaultProps} defaultTab="labels" />);
+    await waitFor(() => {
+      expect(screen.getByText("Work")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText("Rename Work"));
+    const input = screen.getByLabelText("Rename label");
+    fireEvent.change(input, { target: { value: "Changed" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.blur(input);
+
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.getByText("Work")).toBeInTheDocument();
+  });
+
+  it("escapes HTML in auto-reply body_html", async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/api/users/me") {
+        return Promise.resolve({
+          id: "u1", org_id: "org1", email: "admin@test.com",
+          name: "Admin User", role: "admin", status: "active", is_owner: true,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url === "/api/domains/all") return Promise.resolve([]);
+      if (url === "/api/aliases") return Promise.resolve([{ id: "a1", address: "support@test.com" }]);
+      if (url === "/api/forwarding-rules") return Promise.resolve([]);
+      if (url === "/api/auto-replies") return Promise.resolve([]);
+      return Promise.resolve({});
+    });
+    vi.mocked(api.post).mockResolvedValue({ id: "ar1" });
+
+    render(<SettingsModal {...defaultProps} defaultTab="rules" />);
+    await waitFor(() => {
+      expect(screen.getByLabelText("Alias for auto-reply")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Alias for auto-reply"), { target: { value: "a1" } });
+    fireEvent.change(screen.getByPlaceholderText("Reply message..."), {
+      target: { value: "A < B & C" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save auto-reply" }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/auto-replies",
+        expect.objectContaining({
+          body_html: "<p>A &lt; B &amp; C</p>",
+          body_plain: "A < B & C",
+        })
+      );
     });
   });
 });

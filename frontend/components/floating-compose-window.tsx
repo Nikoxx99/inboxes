@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useId } from "react";
 import { toast } from "sonner";
 import { useEmailWindow } from "@/contexts/email-window-context";
 import { useDomains } from "@/contexts/domain-context";
@@ -9,14 +9,6 @@ import { api, ApiError, uploadFileWithProgress } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import type { Draft, User } from "@/lib/types";
-
-interface SendResult {
-  email_id: string;
-  thread_id: string;
-  job_id: string;
-  status: string;
-  undo_seconds?: number;
-}
 import { TipTapEditor } from "@/components/tiptap-editor";
 import { RecipientInput } from "@/components/recipient-input";
 import { Button } from "@/components/ui/button";
@@ -34,13 +26,33 @@ import {
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
+interface SendResult {
+  email_id: string;
+  thread_id: string;
+  job_id: string;
+  status: string;
+  undo_seconds?: number;
+}
+
 interface AttachmentMeta {
   id: string;
   filename: string;
   size: number;
 }
 
-// schedulePresets builds the scheduled-send choices relative to now.
+interface MyAlias {
+  id: string;
+  address: string;
+  name: string;
+  domain_id: string;
+  can_send_as: boolean;
+  is_default: boolean;
+}
+
+const BLOCKED_EXTENSIONS = new Set([
+  ".exe", ".bat", ".scr", ".com", ".msi", ".cmd", ".ps1", ".sh", ".vbs", ".js", ".wsh", ".wsf",
+]);
+
 function schedulePresets(): { label: string; when: Date }[] {
   const now = new Date();
   const tomorrowMorning = new Date(now);
@@ -73,7 +85,6 @@ function formatWhen(d: Date): string {
   });
 }
 
-// htmlToPlain reduces signature HTML to a text form for the plain part.
 function htmlToPlain(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, "\n")
@@ -85,15 +96,6 @@ function htmlToPlain(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-interface MyAlias {
-  id: string;
-  address: string;
-  name: string;
-  domain_id: string;
-  can_send_as: boolean;
-  is_default: boolean;
 }
 
 export function FloatingComposeWindow() {
@@ -109,9 +111,9 @@ export function FloatingComposeWindow() {
   const activeDomain = openedInRef.current?.domain ?? currentDomain;
   const { stripTrackingParams, warnNoSubject } = usePreferences();
   const qc = useQueryClient();
+  const formId = useId();
+  const fromFieldId = useId();
 
-  // The drafts list and the sidebar Drafts badge live in the query cache.
-  // Call this whenever a draft is created, deleted, or sent.
   const refreshDrafts = useCallback(() => {
     qc.invalidateQueries({ queryKey: queryKeys.drafts.all });
     qc.invalidateQueries({ queryKey: queryKeys.domains.unreadCounts() });
@@ -122,8 +124,6 @@ export function FloatingComposeWindow() {
     queryFn: () => api.get<User>("/api/users/me"),
     staleTime: Infinity,
   });
-  // Read via a ref inside the open-effect so a late-arriving profile fetch
-  // cannot re-run the effect and wipe typed text.
   const meRef = useRef<User | undefined>(undefined);
   meRef.current = me;
 
@@ -137,7 +137,8 @@ export function FloatingComposeWindow() {
   const [showCcBcc, setShowCcBcc] = useState(false);
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [customWhen, setCustomWhen] = useState("");
-  const scheduleMenuRef = useRef<HTMLDivElement>(null);
+  const mobileScheduleRef = useRef<HTMLDivElement>(null);
+  const desktopScheduleRef = useRef<HTMLDivElement>(null);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const [error, setError] = useState("");
@@ -150,41 +151,55 @@ export function FloatingComposeWindow() {
   const [uploadProgress, setUploadProgress] = useState<{ index: number; total: number; percent: number } | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirtyRef = useRef(false);
   const draftGoneRef = useRef(false);
   const saveAbortRef = useRef<AbortController | null>(null);
-
-  // Alias state
   const [aliases, setAliases] = useState<MyAlias[]>([]);
 
-  // Fetch aliases when compose opens
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (saveAbortRef.current) saveAbortRef.current.abort();
+    };
+  }, []);
+
   useEffect(() => {
     if (composeState !== "open" || !activeDomain) return;
-    api.get<MyAlias[]>("/api/users/me/aliases").then((data) => {
-      const domainAliases = data.filter(
-        (a) => a.domain_id === activeDomain.id && a.can_send_as
-      );
-      setAliases(domainAliases);
-    }).catch(() => { toast.error("Failed to load aliases"); });
+    let active = true;
+    api
+      .get<MyAlias[]>("/api/users/me/aliases")
+      .then((data) => {
+        if (!active) return;
+        const domainAliases = data.filter(
+          (a) => a.domain_id === activeDomain.id && a.can_send_as
+        );
+        setAliases(domainAliases);
+      })
+      .catch(() => {
+        if (active) toast.error("Failed to load aliases");
+      });
+    return () => {
+      active = false;
+    };
   }, [composeState, activeDomain]);
 
-  // Pick best default from address
-  function pickDefaultFrom(presetFrom?: string): string {
-    if (presetFrom) return presetFrom;
-    const domain = activeDomain?.domain || "example.com";
-    if (aliases.length > 0) {
-      const defaultAlias = aliases.find((a) => a.is_default);
-      if (defaultAlias) return defaultAlias.address;
-      const hello = aliases.find((a) => a.address.startsWith("hello@"));
-      return hello ? hello.address : aliases[0].address;
-    }
-    return `hello@${domain}`;
-  }
+  const pickDefaultFrom = useCallback(
+    (presetFrom?: string): string => {
+      if (presetFrom) return presetFrom;
+      const domain = activeDomain?.domain || "example.com";
+      if (aliases.length > 0) {
+        const defaultAlias = aliases.find((a) => a.is_default);
+        if (defaultAlias) return defaultAlias.address;
+        const hello = aliases.find((a) => a.address.startsWith("hello@"));
+        return hello ? hello.address : aliases[0].address;
+      }
+      return `hello@${domain}`;
+    },
+    [activeDomain, aliases]
+  );
 
-  // Initialize form from composeData when window opens. Initialize once per
-  // composeData object: a minimize/restore cycle re-runs this effect with the
-  // same data, and a re-init would wipe everything typed since open.
+  // Initialize once per composeData object so minimize/restore keeps typed edits.
   const initializedDataRef = useRef<object | null>(null);
   useEffect(() => {
     if (composeState === "closed") {
@@ -194,16 +209,12 @@ export function FloatingComposeWindow() {
     if (composeData && initializedDataRef.current === composeData) return;
     if (composeState === "open" && composeData) {
       initializedDataRef.current = composeData;
-      // Cancel any pending autosave from the previous content. Without this
-      // a queued save could write the new content into the old draft.
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       if (saveAbortRef.current) saveAbortRef.current.abort();
       setTo(composeData.toAddresses || []);
       setCc(composeData.ccAddresses || []);
       setBcc(composeData.bccAddresses || []);
       setSubject(composeData.subject || "");
-      // Auto-insert the user's signature into an empty body (new compose or
-      // reply). Drafts keep their saved body; the signature is already in it.
       const signature = meRef.current?.signature_html || "";
       if (!composeData.bodyHtml && !composeData.draftId && signature) {
         setBodyHtml(`<p></p><p></p>${signature}`);
@@ -223,36 +234,49 @@ export function FloatingComposeWindow() {
       setSending(false);
       sendingRef.current = false;
       setSaveStatus("");
+      setScheduleMenuOpen(false);
       dirtyRef.current = false;
       draftGoneRef.current = false;
-      // Restore attachments from draft
       if (composeData.attachmentIds?.length) {
         Promise.all(
           composeData.attachmentIds.map((id) =>
             api.get<AttachmentMeta>(`/api/attachments/${id}/meta`)
           )
-        ).then(setAttachments).catch(() => {
-          setAttachments([]);
-        });
+        )
+          .then(setAttachments)
+          .catch(() => setAttachments([]));
       } else {
         setAttachments([]);
       }
     }
   }, [composeState, composeData]);
 
-  // Close the schedule menu on outside click
+  // Close the schedule menu on outside click or Escape
   useEffect(() => {
     if (!scheduleMenuOpen) return;
     function handleClick(e: MouseEvent) {
-      if (scheduleMenuRef.current && !scheduleMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inMobile = mobileScheduleRef.current?.contains(target);
+      const inDesktop = desktopScheduleRef.current?.contains(target);
+      if (!inMobile && !inDesktop) {
+        setScheduleMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setScheduleMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
   }, [scheduleMenuOpen]);
 
-  // Warn before unload if compose has unsaved changes
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
       if (dirtyRef.current && composeState === "open") {
@@ -263,14 +287,12 @@ export function FloatingComposeWindow() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [composeState]);
 
-  // Set from address once aliases are loaded
   useEffect(() => {
     if (composeState === "open") {
       setFromAddress(pickDefaultFrom(composeData?.fromAddress));
     }
-  }, [composeState, aliases, composeData?.fromAddress, activeDomain]);
+  }, [composeState, pickDefaultFrom, composeData?.fromAddress]);
 
-  // Reset form on close
   useEffect(() => {
     if (composeState === "closed") {
       setFromAddress("");
@@ -283,6 +305,7 @@ export function FloatingComposeWindow() {
       setDraftId(null);
       draftIdRef.current = null;
       setShowCcBcc(false);
+      setScheduleMenuOpen(false);
       setError("");
       setSubjectWarning(false);
       setSaveStatus("");
@@ -294,28 +317,102 @@ export function FloatingComposeWindow() {
       setSending(false);
       sendingRef.current = false;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (saveAbortRef.current) saveAbortRef.current.abort();
     }
   }, [composeState]);
 
   const effectiveFrom = fromAddress || `hello@${activeDomain?.domain || "example.com"}`;
 
-  const BLOCKED_EXTENSIONS = new Set([
-    ".exe", ".bat", ".scr", ".com", ".msi", ".cmd", ".ps1", ".sh", ".vbs", ".js", ".wsh", ".wsf",
-  ]);
+  const saveDraft = useCallback(async (signal?: AbortSignal): Promise<boolean> => {
+    if (!activeDomain) return true;
+    if (!subject && !bodyPlain && to.length === 0) return true;
+    if (draftGoneRef.current) return true;
+
+    setSaveStatus("saving");
+    try {
+      const draftPayload: Record<string, unknown> = {
+        subject,
+        from_address: effectiveFrom,
+        to_addresses: to,
+        cc_addresses: cc,
+        bcc_addresses: bcc,
+        body_html: bodyHtml,
+        body_plain: bodyPlain,
+        attachment_ids: attachments.map((a) => a.id),
+      };
+      if (composeData?.replyToThreadId) draftPayload.thread_id = composeData.replyToThreadId;
+      if (composeData?.inReplyTo) draftPayload.in_reply_to = composeData.inReplyTo;
+      if (composeData?.references?.length) draftPayload.references = composeData.references;
+
+      if (draftIdRef.current) {
+        await api.patch(`/api/drafts/${draftIdRef.current}`, draftPayload, { signal });
+      } else {
+        const res = await api.post<{ id: string }>("/api/drafts", {
+          domain_id: activeDomain.id,
+          kind: composeData?.kind || (composeData?.replyToThreadId ? "reply" : "compose"),
+          ...draftPayload,
+        }, { signal });
+        draftIdRef.current = res.id;
+        setDraftId(res.id);
+        refreshDrafts();
+      }
+      setSaveStatus("saved");
+      dirtyRef.current = false;
+      return true;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return true;
+      if (err instanceof ApiError && err.status === 404 && draftIdRef.current) {
+        draftGoneRef.current = true;
+        draftIdRef.current = null;
+        setDraftId(null);
+        dirtyRef.current = false;
+        setSaveStatus("");
+        setError("This draft was already sent or deleted, so it is no longer saved.");
+        return true;
+      }
+      setSaveStatus("error");
+      return false;
+    }
+  }, [activeDomain, to, cc, bcc, subject, effectiveFrom, bodyHtml, bodyPlain, attachments, composeData, refreshDrafts]);
+
+  useEffect(() => {
+    registerFlush(async () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (dirtyRef.current) {
+        const ok = await saveDraft();
+        if (!ok) throw new Error("Failed to save draft");
+      }
+    });
+    return () => registerFlush(null);
+  }, [registerFlush, saveDraft]);
+
+  const scheduleSave = useCallback(() => {
+    dirtyRef.current = true;
+    setSaveStatus("");
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      if (saveAbortRef.current) saveAbortRef.current.abort();
+      const controller = new AbortController();
+      saveAbortRef.current = controller;
+      void saveDraft(controller.signal);
+    }, 3000);
+  }, [saveDraft]);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
-    // Validate every file before any upload starts
     for (const file of files) {
-      const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-      if (BLOCKED_EXTENSIONS.has(ext)) {
+      const dot = file.name.lastIndexOf(".");
+      const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
+      if (ext && BLOCKED_EXTENSIONS.has(ext)) {
         setError(`File type ${ext} is not allowed`);
+        if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
       if (file.size > 10 * 1024 * 1024) {
         setError(`File too large (max 10MB): ${file.name}`);
+        if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
     }
@@ -350,109 +447,25 @@ export function FloatingComposeWindow() {
     scheduleSave();
   }
 
-  const saveDraft = useCallback(async (signal?: AbortSignal) => {
-    if (!activeDomain) return;
-
-    // Don't save empty drafts
-    if (!subject && !bodyPlain && to.length === 0) return;
-    if (draftGoneRef.current) return;
-
-    setSaveStatus("saving");
-    try {
-      const draftPayload: Record<string, unknown> = {
-        subject,
-        from_address: effectiveFrom,
-        to_addresses: to,
-        cc_addresses: cc,
-        bcc_addresses: bcc,
-        body_html: bodyHtml,
-        body_plain: bodyPlain,
-        attachment_ids: attachments.map((a) => a.id),
-      };
-      // Include threading context for replies/forwards
-      if (composeData?.replyToThreadId) draftPayload.thread_id = composeData.replyToThreadId;
-      if (composeData?.inReplyTo) draftPayload.in_reply_to = composeData.inReplyTo;
-      if (composeData?.references?.length) draftPayload.references = composeData.references;
-
-      // Use ref for synchronous draft ID check to prevent duplicate creation
-      if (draftIdRef.current) {
-        await api.patch(`/api/drafts/${draftIdRef.current}`, draftPayload, { signal });
-      } else {
-        const res = await api.post<{ id: string }>("/api/drafts", {
-          domain_id: activeDomain.id,
-          kind: composeData?.kind || (composeData?.replyToThreadId ? "reply" : "compose"),
-          ...draftPayload,
-        }, { signal });
-        draftIdRef.current = res.id;
-        setDraftId(res.id);
-        refreshDrafts();
-      }
-      setSaveStatus("saved");
-      dirtyRef.current = false;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      if (err instanceof ApiError && err.status === 404 && draftIdRef.current) {
-        // The draft was sent or deleted elsewhere (e.g. reopened during the
-        // undo window). Stop autosaving instead of recreating a copy of a
-        // sent email; the content stays on screen.
-        draftGoneRef.current = true;
-        draftIdRef.current = null;
-        setDraftId(null);
-        dirtyRef.current = false;
-        setSaveStatus("");
-        setError("This draft was already sent or deleted, so it is no longer saved.");
-        return;
-      }
-      setSaveStatus("error");
-    }
-  }, [activeDomain, to, cc, bcc, subject, effectiveFrom, bodyHtml, bodyPlain, attachments, composeData, refreshDrafts]);
-
-  // Register a save-now hook with the provider, so opening a reply over
-  // this window saves the current content as a draft instead of losing it.
-  useEffect(() => {
-    registerFlush(async () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (dirtyRef.current) {
-        await saveDraft();
-      }
-    });
-    return () => registerFlush(null);
-  }, [registerFlush, saveDraft]);
-
-  // Debounced auto-save
-  const scheduleSave = useCallback(() => {
-    dirtyRef.current = true;
-    setSaveStatus("");
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      if (saveAbortRef.current) saveAbortRef.current.abort();
-      const controller = new AbortController();
-      saveAbortRef.current = controller;
-      saveDraft(controller.signal);
-    }, 3000);
-  }, [saveDraft]);
-
-  // Discard — delete draft and close without saving
   const handleDiscard = useCallback(async () => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    if (saveAbortRef.current) saveAbortRef.current.abort();
     if (draftId) {
       try {
         await api.delete(`/api/drafts/${draftId}`);
       } catch {
-        // Ignore — draft may not exist
+        // Draft may already be gone
       }
       refreshDrafts();
     }
     closeCompose();
   }, [draftId, closeCompose, refreshDrafts]);
 
-  // Save on close if dirty — keep open on failure to avoid data loss
   const handleClose = useCallback(async () => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     if (dirtyRef.current) {
-      try {
-        await saveDraft();
-      } catch {
+      const saved = await saveDraft();
+      if (!saved) {
         toast.error("Draft save failed. Your changes have not been saved.", {
           action: {
             label: "Discard anyway",
@@ -472,22 +485,19 @@ export function FloatingComposeWindow() {
     }
   }
 
-  // Escape closes the open compose window; handleClose saves a dirty draft
-  // first. A document listener catches the key even when focus sits outside
-  // the form. Inner popups (emoji, recipient suggestions) consume Escape
-  // with preventDefault, and Escape aimed at another dialog is ignored.
   useEffect(() => {
     if (composeState !== "open") return;
     function onDocKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (scheduleMenuOpen) return;
       const target = e.target as HTMLElement | null;
-      const dialog = target?.closest?.('[role="dialog"]');
+      const dialog = target?.closest?.('[role="dialog"], [role="alertdialog"]');
       if (dialog && dialog.getAttribute("aria-label") !== "Compose email") return;
-      handleClose();
+      void handleClose();
     }
     document.addEventListener("keydown", onDocKeyDown);
     return () => document.removeEventListener("keydown", onDocKeyDown);
-  }, [composeState, handleClose]);
+  }, [composeState, scheduleMenuOpen, handleClose]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -511,21 +521,17 @@ export function FloatingComposeWindow() {
       return;
     }
 
-    // Prevent double-send with synchronous ref guard
     if (sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     if (saveAbortRef.current) saveAbortRef.current.abort();
 
-    // Combine user's text with quoted text for the actual send
     const fullHtml = composeData?.quotedHtml ? bodyHtml + composeData.quotedHtml : bodyHtml;
 
     let sendResult: SendResult | undefined;
     try {
       if (draftId) {
-        // Update draft then send it. Threading context rides along so a
-        // reply sent from a draft still threads.
         const sendPatch: Record<string, unknown> = {
           subject,
           from_address: effectiveFrom,
@@ -553,25 +559,16 @@ export function FloatingComposeWindow() {
           domain_id: activeDomain?.id,
           attachment_ids: attachments.map((a) => a.id),
         };
-        // Include reply threading headers when replying
-        if (composeData?.replyToThreadId) {
-          payload.reply_to_thread_id = composeData.replyToThreadId;
-        }
-        if (composeData?.inReplyTo) {
-          payload.in_reply_to = composeData.inReplyTo;
-        }
-        if (composeData?.references?.length) {
-          payload.references = composeData.references;
-        }
+        if (composeData?.replyToThreadId) payload.reply_to_thread_id = composeData.replyToThreadId;
+        if (composeData?.inReplyTo) payload.in_reply_to = composeData.inReplyTo;
+        if (composeData?.references?.length) payload.references = composeData.references;
         sendResult = await api.post<SendResult>("/api/emails/send", payload);
       }
 
-      // A sent draft is deleted server-side — refresh the list and badge.
       refreshDrafts();
 
       const undoSeconds = sendResult?.undo_seconds ?? 0;
       if (undoSeconds > 0 && sendResult?.email_id) {
-        // Snapshot the compose fields: an undo reopens them as a draft.
         const snapshot = {
           emailId: sendResult.email_id,
           domainId: activeDomain?.id ?? "",
@@ -635,9 +632,7 @@ export function FloatingComposeWindow() {
       setError(err instanceof Error ? err.message : "Failed to send");
       sendingRef.current = false;
       setSending(false);
-      return;
     }
-    // Don't reset sendingRef on success — compose window closes
   }
 
   async function handleScheduleSend(when: Date) {
@@ -659,9 +654,9 @@ export function FloatingComposeWindow() {
 
     const fullHtml = composeData?.quotedHtml ? bodyHtml + composeData.quotedHtml : bodyHtml;
     try {
-      await saveDraft();
+      const saved = await saveDraft();
       const id = draftIdRef.current;
-      if (!id) throw new Error("Failed to save the draft");
+      if (!saved || !id) throw new Error("Failed to save the draft");
 
       const sendPatch: Record<string, unknown> = {
         subject,
@@ -689,9 +684,12 @@ export function FloatingComposeWindow() {
     }
   }
 
-  function scheduleControl() {
+  function renderScheduleControl(
+    ref: React.RefObject<HTMLDivElement | null>,
+    placement: "down" | "up"
+  ) {
     return (
-      <div className="relative" ref={scheduleMenuRef}>
+      <div className="relative" ref={ref}>
         <button
           type="button"
           onClick={() => setScheduleMenuOpen((v) => !v)}
@@ -699,11 +697,18 @@ export function FloatingComposeWindow() {
           className="p-2 text-muted-foreground hover:bg-plate-2 hover:text-foreground disabled:opacity-50"
           title="Schedule send"
           aria-label="Schedule send"
+          aria-expanded={scheduleMenuOpen}
+          aria-haspopup="menu"
         >
           <CalendarClock className="h-4 w-4" />
         </button>
         {scheduleMenuOpen && (
-          <div className="absolute bottom-full right-0 mb-1 z-50 edge min-w-[240px] bg-popover py-1 text-popover-foreground outline outline-1 outline-line">
+          <div
+            className={cn(
+              "absolute right-0 z-50 edge min-w-[240px] max-w-[calc(100vw-24px)] bg-popover py-1 text-popover-foreground outline outline-1 outline-line",
+              placement === "down" ? "top-full mt-1" : "bottom-full mb-1"
+            )}
+          >
             {schedulePresets().map((p) => (
               <button
                 key={p.label}
@@ -749,7 +754,6 @@ export function FloatingComposeWindow() {
 
   if (composeState === "closed") return null;
 
-  // Minimized state
   if (composeState === "minimized") {
     return (
       <div
@@ -762,6 +766,7 @@ export function FloatingComposeWindow() {
           </span>
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 restoreCompose();
@@ -772,9 +777,10 @@ export function FloatingComposeWindow() {
               <ChevronUp className="h-4 w-4" />
             </button>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                handleClose();
+                void handleClose();
               }}
               className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
               aria-label="Close compose window"
@@ -816,332 +822,232 @@ export function FloatingComposeWindow() {
     </div>
   ) : null;
 
-  // ── Mobile: full-screen compose ──
-  const mobileCompose = (
-    <div className="fixed inset-0 z-50 bg-background flex flex-col md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Compose email">
-      {/* Mobile title bar */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b px-3">
-        <button onClick={handleClose} className="-ml-1 p-2 hover:bg-plate-2" aria-label="Close">
-          <X className="h-5 w-5" />
-        </button>
-        <span className={cn("title text-lg", saveStatus === "error" && "text-destructive")}>
-          {saveStatus === "saving" ? "Saving..." : saveStatus === "saved" ? "Saved" : saveStatus === "error" ? "Save failed" : "New Message"}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="p-2 text-muted-foreground hover:bg-plate-2 hover:text-foreground"
-            aria-label="Attach file"
-          >
-            {uploading ? <Spinner className="h-4 w-4" /> : <Paperclip className="h-4 w-4" />}
-          </button>
-          {scheduleControl()}
-          <Button type="submit" size="sm" form="compose-form" disabled={sending}>
-            {sending ? <Spinner className="mr-1 h-3 w-3" /> : <Send className="mr-1 h-3 w-3" />}
-            Send
-          </Button>
-        </div>
-      </div>
-
-      <form id="compose-form" onSubmit={handleSend} onKeyDown={handleKeyDown} className="flex flex-col flex-1 min-h-0">
-        <div className="shrink-0">
-          {error && (
-            <div role="alert" className="notice m-3 p-2 text-xs text-destructive">
-              {error}
-            </div>
-          )}
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">From</label>
-            {aliases.length > 1 ? (
-              <select
-                value={fromAddress}
-                onChange={(e) => { setFromAddress(e.target.value); scheduleSave(); }}
-                className="bare h-9 min-w-0 flex-1 cursor-pointer px-1 text-sm"
-              >
-                {aliases.map((a) => (
-                  <option key={a.id} value={a.address}>
-                    {a.name ? `${a.name} <${a.address}>` : a.address}
-                  </option>
-                ))}
-              </select>
-            ) : aliases.length === 1 ? (
-              <span className="flex h-9 min-w-0 flex-1 items-center truncate px-1 text-sm text-muted-foreground">
-                {aliases[0].name ? `${aliases[0].name} <${aliases[0].address}>` : aliases[0].address}
-              </span>
-            ) : (
-              <span className="flex h-9 min-w-0 flex-1 items-center truncate px-1 text-sm text-muted-foreground">
-                {effectiveFrom}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">To</label>
-            <RecipientInput
-              value={to}
-              onChange={(v) => { setTo(v); scheduleSave(); }}
-              placeholder="recipient@example.com"
-            />
-            {!showCcBcc && (
-              <button
-                type="button"
-                onClick={() => setShowCcBcc(true)}
-                className="shrink-0 text-xs lowercase text-muted-foreground hover:text-foreground"
-              >
-                Cc Bcc
-              </button>
-            )}
-          </div>
-          {showCcBcc && (
-            <>
-              <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-                <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Cc</label>
-                <RecipientInput
-                  value={cc}
-                  onChange={(v) => { setCc(v); scheduleSave(); }}
-                  placeholder="cc@example.com"
-                />
-              </div>
-              <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-                <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Bcc</label>
-                <RecipientInput
-                  value={bcc}
-                  onChange={(v) => { setBcc(v); scheduleSave(); }}
-                  placeholder="bcc@example.com"
-                />
-              </div>
-            </>
-          )}
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <Input
-              value={subject}
-              onChange={(e) => { setSubject(e.target.value); setSubjectWarning(false); scheduleSave(); }}
-              placeholder="Subject"
-              aria-label="Subject"
-              data-slot="input-bare"
-              maxLength={500}
-              className="h-10 border-0 bg-transparent px-0 font-bold placeholder:font-normal focus-visible:outline-none"
-            />
-          </div>
-        </div>
-
-        {attachmentChips}
-
-        {/* Editor — full toolbar on mobile */}
-        <div className="flex min-h-0 flex-1 flex-col">
-          <TipTapEditor
-            content={bodyHtml}
-            onChange={(html, plain) => {
-              setBodyHtml(html);
-              setBodyPlain(plain);
-              scheduleSave();
-            }}
-            autofocus
-            className="flex-1 border-0"
-            quotedHtml={composeData?.quotedHtml}
-            stripTracking={stripTrackingParams}
-            onEscape={() => {
-              handleClose();
-              return true;
-            }}
-          />
-        </div>
-      </form>
-    </div>
-  );
-
-  // ── Desktop: floating compose window ──
-  const desktopCompose = (
-    <div className="hidden md:flex print:hidden edge fixed bottom-0 right-6 z-50 h-[600px] max-h-[78vh] w-[600px] flex-col bg-background outline outline-1 outline-line" role="dialog" aria-label="Compose email">
-      {/* Title bar */}
-      <div className="flex h-12 shrink-0 items-center justify-between bg-plate-2 pl-4 pr-2">
-        <span className="title text-xl">New Message</span>
-        <div className="flex items-center gap-1">
-          {saveStatus === "saving" && (
-            <span className="mr-1 text-xs lowercase text-muted-foreground">Saving...</span>
-          )}
-          {saveStatus === "saved" && (
-            <span className="mr-1 text-xs lowercase text-muted-foreground">Saved</span>
-          )}
-          {saveStatus === "error" && (
-            <span className="text-xs text-destructive mr-1">Save failed</span>
-          )}
-          <button
-            onClick={minimizeCompose}
-            className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
-            title="Minimize"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <button
-            onClick={handleClose}
-            className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
-            title="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Form */}
-      <form onSubmit={handleSend} onKeyDown={handleKeyDown} className="flex flex-col flex-1 min-h-0">
-        {/* Fields — clean rows with border-b separators */}
-        <div className="shrink-0">
-          {error && (
-            <div role="alert" className="text-xs text-destructive notice mx-4 my-2 p-2">
-              {error}
-            </div>
-          )}
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">From</label>
-            {aliases.length > 1 ? (
-              <select
-                value={fromAddress}
-                onChange={(e) => { setFromAddress(e.target.value); scheduleSave(); }}
-                className="bare h-9 min-w-0 flex-1 cursor-pointer px-1 text-sm"
-              >
-                {aliases.map((a) => (
-                  <option key={a.id} value={a.address}>
-                    {a.name ? `${a.name} <${a.address}>` : a.address}
-                  </option>
-                ))}
-              </select>
-            ) : aliases.length === 1 ? (
-              <span className="flex h-9 min-w-0 flex-1 items-center truncate px-1 text-sm text-muted-foreground">
-                {aliases[0].name ? `${aliases[0].name} <${aliases[0].address}>` : aliases[0].address}
-              </span>
-            ) : (
-              <Input
-                value={fromAddress}
-                onChange={(e) => { setFromAddress(e.target.value); scheduleSave(); }}
-                placeholder={`hello@${activeDomain?.domain || "example.com"}`}
-                data-slot="input-bare"
-                className="h-9 border-0 bg-transparent px-1 focus-visible:outline-none"
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">To</label>
-            <RecipientInput
-              value={to}
-              onChange={(v) => { setTo(v); scheduleSave(); }}
-              placeholder="recipient@example.com"
-            />
-            {!showCcBcc && (
-              <button
-                type="button"
-                onClick={() => setShowCcBcc(true)}
-                className="shrink-0 text-xs lowercase text-muted-foreground hover:text-foreground"
-              >
-                Cc Bcc
-              </button>
-            )}
-          </div>
-          {showCcBcc && (
-            <>
-              <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-                <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Cc</label>
-                <RecipientInput
-                  value={cc}
-                  onChange={(v) => { setCc(v); scheduleSave(); }}
-                  placeholder="cc@example.com"
-                />
-              </div>
-              <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-                <label className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Bcc</label>
-                <RecipientInput
-                  value={bcc}
-                  onChange={(v) => { setBcc(v); scheduleSave(); }}
-                  placeholder="bcc@example.com"
-                />
-              </div>
-            </>
-          )}
-          <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
-            <Input
-              value={subject}
-              onChange={(e) => { setSubject(e.target.value); setSubjectWarning(false); scheduleSave(); }}
-              placeholder="Subject"
-              aria-label="Subject"
-              data-slot="input-bare"
-              maxLength={500}
-              className="h-10 border-0 bg-transparent px-0 font-bold placeholder:font-normal focus-visible:outline-none"
-            />
-          </div>
-        </div>
-
-        {attachmentChips}
-
-        {/* Editor — toolbar merged with Send into one bottom bar */}
-        <div className="flex-1 min-h-0 flex flex-col">
-          <TipTapEditor
-            content={bodyHtml}
-            onChange={(html, plain) => {
-              setBodyHtml(html);
-              setBodyPlain(plain);
-              scheduleSave();
-            }}
-            autofocus
-            className="border-0 flex-1"
-            quotedHtml={composeData?.quotedHtml}
-            stripTracking={stripTrackingParams}
-            onEscape={() => {
-              handleClose();
-              return true;
-            }}
-            toolbarLeft={
-              <div className="flex items-center shrink-0">
-                <Button type="submit" size="sm" disabled={sending} className="mx-1 shrink-0">
-                  {sending ? <Spinner className="mr-1 h-3 w-3" /> : <Send className="mr-1 h-3 w-3" />}
-                  Send
-                </Button>
-                {scheduleControl()}
-              </div>
-            }
-            toolbarRight={
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
-                  className="p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-foreground"
-                  title="Attach file"
-                >
-                  {uploading ? <Spinner className="h-4 w-4" /> : <Paperclip className="h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDiscardConfirm(true)}
-                  className="p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-destructive"
-                  title="Discard draft"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            }
-          />
-        </div>
-      </form>
-    </div>
-  );
-
-  // Shared hidden file input
-  const fileInput = (
-    <input
-      ref={fileInputRef}
-      type="file"
-      multiple
-      className="hidden"
-      onChange={handleFileUpload}
-    />
-  );
-
   return (
     <>
-      {fileInput}
-      {mobileCompose}
-      {desktopCompose}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={handleFileUpload}
+      />
+
+      <div
+        className="print:hidden fixed inset-0 z-50 flex flex-col bg-background md:inset-auto md:bottom-0 md:right-6 md:h-[600px] md:max-h-[78vh] md:w-[600px] md:edge md:outline md:outline-1 md:outline-line"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Compose email"
+      >
+        {/* Mobile title bar */}
+        <div className="flex h-14 shrink-0 items-center justify-between border-b px-3 md:hidden">
+          <button type="button" onClick={handleClose} className="-ml-1 p-2 hover:bg-plate-2" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
+          <span className={cn("title text-lg", saveStatus === "error" && "text-destructive")}>
+            {saveStatus === "saving" ? "Saving..." : saveStatus === "saved" ? "Saved" : saveStatus === "error" ? "Save failed" : "New Message"}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="p-2 text-muted-foreground hover:bg-plate-2 hover:text-foreground"
+              aria-label="Attach file"
+            >
+              {uploading ? <Spinner className="h-4 w-4" /> : <Paperclip className="h-4 w-4" />}
+            </button>
+            {renderScheduleControl(mobileScheduleRef, "down")}
+            <Button type="submit" size="sm" form={formId} disabled={sending}>
+              {sending ? <Spinner className="mr-1 h-3 w-3" /> : <Send className="mr-1 h-3 w-3" />}
+              Send
+            </Button>
+          </div>
+        </div>
+
+        {/* Desktop title bar */}
+        <div className="hidden h-12 shrink-0 items-center justify-between bg-plate-2 pl-4 pr-2 md:flex">
+          <span className="title text-xl">New Message</span>
+          <div className="flex items-center gap-1">
+            {saveStatus === "saving" && (
+              <span className="mr-1 text-xs lowercase text-muted-foreground">Saving...</span>
+            )}
+            {saveStatus === "saved" && (
+              <span className="mr-1 text-xs lowercase text-muted-foreground">Saved</span>
+            )}
+            {saveStatus === "error" && (
+              <span className="text-xs text-destructive mr-1">Save failed</span>
+            )}
+            <button
+              type="button"
+              onClick={minimizeCompose}
+              className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
+              title="Minimize"
+              aria-label="Minimize"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1.5 text-muted-foreground hover:bg-line hover:text-foreground"
+              title="Close"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <form id={formId} onSubmit={handleSend} onKeyDown={handleKeyDown} className="flex flex-col flex-1 min-h-0">
+          <div className="shrink-0">
+            {error && (
+              <div role="alert" className="notice mx-3 my-2 md:mx-4 p-2 text-xs text-destructive">
+                {error}
+              </div>
+            )}
+            <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
+              <label htmlFor={fromFieldId} className="w-14 shrink-0 text-xs lowercase text-muted-foreground">From</label>
+              {aliases.length > 1 ? (
+                <select
+                  id={fromFieldId}
+                  value={fromAddress}
+                  onChange={(e) => { setFromAddress(e.target.value); scheduleSave(); }}
+                  className="bare h-9 min-w-0 flex-1 cursor-pointer px-1 text-sm"
+                >
+                  {aliases.map((a) => (
+                    <option key={a.id} value={a.address}>
+                      {a.name ? `${a.name} <${a.address}>` : a.address}
+                    </option>
+                  ))}
+                </select>
+              ) : aliases.length === 1 ? (
+                <span className="flex h-9 min-w-0 flex-1 items-center truncate px-1 text-sm text-muted-foreground">
+                  {aliases[0].name ? `${aliases[0].name} <${aliases[0].address}>` : aliases[0].address}
+                </span>
+              ) : (
+                <Input
+                  id={fromFieldId}
+                  value={fromAddress}
+                  onChange={(e) => { setFromAddress(e.target.value); scheduleSave(); }}
+                  placeholder={`hello@${activeDomain?.domain || "example.com"}`}
+                  data-slot="input-bare"
+                  className="h-9 border-0 bg-transparent px-1 focus-visible:outline-none"
+                />
+              )}
+            </div>
+            <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
+              <span className="w-14 shrink-0 text-xs lowercase text-muted-foreground">To</span>
+              <RecipientInput
+                value={to}
+                onChange={(v) => { setTo(v); scheduleSave(); }}
+                placeholder="recipient@example.com"
+                ariaLabel="To"
+              />
+              {!showCcBcc && (
+                <button
+                  type="button"
+                  onClick={() => setShowCcBcc(true)}
+                  className="shrink-0 text-xs lowercase text-muted-foreground hover:text-foreground"
+                >
+                  Cc Bcc
+                </button>
+              )}
+            </div>
+            {showCcBcc && (
+              <>
+                <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
+                  <span className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Cc</span>
+                  <RecipientInput
+                    value={cc}
+                    onChange={(v) => { setCc(v); scheduleSave(); }}
+                    placeholder="cc@example.com"
+                    ariaLabel="Cc"
+                  />
+                </div>
+                <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
+                  <span className="w-14 shrink-0 text-xs lowercase text-muted-foreground">Bcc</span>
+                  <RecipientInput
+                    value={bcc}
+                    onChange={(v) => { setBcc(v); scheduleSave(); }}
+                    placeholder="bcc@example.com"
+                    ariaLabel="Bcc"
+                  />
+                </div>
+              </>
+            )}
+            <div className="flex items-center gap-3 px-4 border-b min-h-[42px]">
+              <Input
+                value={subject}
+                onChange={(e) => { setSubject(e.target.value); setSubjectWarning(false); scheduleSave(); }}
+                placeholder="Subject"
+                aria-label="Subject"
+                data-slot="input-bare"
+                maxLength={500}
+                className="h-10 border-0 bg-transparent px-0 font-bold placeholder:font-normal focus-visible:outline-none"
+              />
+            </div>
+          </div>
+
+          {attachmentChips}
+
+          <div className="flex-1 min-h-0 flex flex-col">
+            <TipTapEditor
+              content={bodyHtml}
+              onChange={(html, plain) => {
+                setBodyHtml(html);
+                setBodyPlain(plain);
+                scheduleSave();
+              }}
+              autofocus
+              className="border-0 flex-1"
+              quotedHtml={composeData?.quotedHtml}
+              stripTracking={stripTrackingParams}
+              onEscape={() => {
+                if (scheduleMenuOpen) {
+                  setScheduleMenuOpen(false);
+                  return true;
+                }
+                void handleClose();
+                return true;
+              }}
+              toolbarLeft={
+                <div className="hidden md:flex items-center shrink-0">
+                  <Button type="submit" size="sm" disabled={sending} className="mx-1 shrink-0">
+                    {sending ? <Spinner className="mr-1 h-3 w-3" /> : <Send className="mr-1 h-3 w-3" />}
+                    Send
+                  </Button>
+                  {renderScheduleControl(desktopScheduleRef, "up")}
+                  <div className="mx-1 h-5 w-px bg-line" />
+                </div>
+              }
+              toolbarRight={
+                <div className="hidden md:flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-foreground"
+                    title="Attach file"
+                    aria-label="Attach file"
+                  >
+                    {uploading ? <Spinner className="h-4 w-4" /> : <Paperclip className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDiscardConfirm(true)}
+                    className="p-2 text-muted-foreground transition-colors hover:bg-plate-2 hover:text-destructive"
+                    title="Discard draft"
+                    aria-label="Discard draft"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              }
+            />
+          </div>
+        </form>
+      </div>
+
       <ConfirmDialog
         open={showDiscardConfirm}
         onOpenChange={setShowDiscardConfirm}

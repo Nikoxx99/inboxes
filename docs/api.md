@@ -211,7 +211,7 @@ Webhooks use their own signature verification (Svix for Resend, Stripe SDK for S
 |--------|------|-------------|
 | `GET` | `/api/ws` | WebSocket connection |
 
-Authenticates via JWT cookie passed as a query parameter or cookie during the upgrade handshake.
+Authenticates with the session cookie during the upgrade handshake; a revoked session gets `401`. `?workspace_id=` follows another workspace of the same account.
 
 ---
 
@@ -656,7 +656,7 @@ Response:
 { "threads": [...], "total": 123, "page": 1, "limit": 50 }
 ```
 
-**POST /api/emails/{id}/retry**: Re-queues an outbound email in `failed`, `bounced`, or stuck `queued` state. Returns `202 Accepted` and publishes an `email.status_updated` event. A retry also clears `dismissed_at`.
+**POST /api/emails/{id}/retry**: Re-queues an outbound email in `failed`, `bounced`, or stuck `queued` state. Returns `202 Accepted` and publishes an `email.status_updated` event, or `409 Conflict` when the message cannot be retried, for example while it is being sent. A retry also clears `dismissed_at`.
 
 **POST /api/emails/{id}/dismiss**: Marks a `failed` or `bounced` outbound email as handled. The row keeps its `dismissed_at` timestamp, so sync cannot resurrect it, and the Failed view hides it. Sender-or-admin only. Returns `200`.
 
@@ -952,3 +952,7 @@ Returns up to 10 suggestions based on previous email participants in the org.
 **GET /api/attachments/{id}**: Returns the binary file content with appropriate `Content-Type`, `Content-Disposition`, and `X-Content-Type-Options: nosniff` headers. Unsafe content types are served as `application/octet-stream`.
 
 Attachments are stored as BYTEA in PostgreSQL.
+
+### Agent access
+
+The MCP endpoint, its OAuth routes, and `/api/agent-keys` are documented in [MCP Server](mcp.md#endpoints-added).

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useThreadList, useStarThread, useThreadAction, useBulkAction } from "@/hooks/use-threads";
@@ -9,18 +9,22 @@ import { useNotifications } from "@/contexts/notification-context";
 import { useSyncJob } from "@/hooks/use-sync-job";
 import { ThreadList } from "@/components/thread-list";
 import { ThreadToolbar } from "@/components/thread-toolbar";
-import { ThreadView } from "@/components/thread-view";
+import { setThreadListShortcutController } from "@/components/thread-list-shortcut-controller";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ThreadListProvider } from "@/contexts/thread-list-context";
 import { useUnreadBadge } from "@/hooks/use-unread-badge";
 import { queryKeys } from "@/lib/query-keys";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Search, X } from "lucide-react";
 import type { Label, Thread } from "@/lib/types";
+
+const loadThreadView = () => import("@/components/thread-view");
+const ThreadView = lazy(() =>
+  loadThreadView().then((m) => ({ default: m.ThreadView }))
+);
 
 const LIMIT = 100;
 
@@ -127,18 +131,24 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
   const isSearching = searchQuery.length > 0;
   const activeThreads = isSearching ? searchResults : threads;
+  const activeThreadsRef = useRef(activeThreads);
+  activeThreadsRef.current = activeThreads;
+  const updateParamsRef = useRef(updateParams);
+  updateParamsRef.current = updateParams;
+  const selectedThreadIdRef = useRef(selectedThreadId);
+  selectedThreadIdRef.current = selectedThreadId;
 
   const threadIds = useMemo(() => activeThreads.map((t) => t.id), [activeThreads]);
   const selection = useThreadSelection(threadIds);
   const clearSelectionRef = useRef(selection.clearSelection);
   clearSelectionRef.current = selection.clearSelection;
 
-  const starMutation = useStarThread();
-  const actionMutation = useThreadAction();
+  const { mutate: starMutate } = useStarThread();
+  const { mutate: actionMutate } = useThreadAction();
   const bulkMutation = useBulkAction();
 
   const { connected: wsConnected } = useNotifications();
-  const { startSync, isRunning: syncRunning, isComplete: syncComplete, result: syncResult } = useSyncJob();
+  const { startSync, isRunning: syncRunning, isComplete: syncComplete } = useSyncJob();
   const { data: meData } = useQuery({
     queryKey: queryKeys.users.me(),
     queryFn: () => api.get<{ has_webhook: boolean }>("/api/users/me"),
@@ -157,12 +167,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     setSelectAllPages(false);
   }, [domainId, label]);
 
-  // Reset selection and focus when search changes
+  // Reset selection and focus when search query or scope changes
   useEffect(() => {
     clearSelectionRef.current();
     setFocusedIndex(-1);
     setSelectAllPages(false);
-  }, [searchQuery]);
+  }, [searchQuery, scopeFolder]);
 
   // Listen for focus-search custom event (from keyboard shortcuts)
   useEffect(() => {
@@ -211,35 +221,35 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
   const handleStar = useCallback(
     (threadId: string) => {
-      const thread = threads.find((t) => t.id === threadId);
-      starMutation.mutate({ threadId, starred: !thread?.labels?.includes("starred") });
+      const thread = activeThreadsRef.current.find((t) => t.id === threadId);
+      starMutate({ threadId, starred: !thread?.labels?.includes("starred") });
     },
-    [starMutation, threads]
+    [starMutate]
   );
 
   const handleAction = useCallback(
     (threadId: string, action: string) => {
-      actionMutation.mutate({ threadId, action });
+      actionMutate({ threadId, action });
       // Close reading pane when thread is moved/archived/trashed
       const closingActions = ["archive", "trash", "spam", "delete"];
-      if ((closingActions.includes(action) || action.startsWith("move:")) && threadId === selectedThreadId) {
-        updateParams({ thread: null });
+      if (
+        (closingActions.includes(action) || action.startsWith("move:")) &&
+        threadId === selectedThreadIdRef.current
+      ) {
+        updateParamsRef.current({ thread: null });
       }
     },
-    [actionMutation, selectedThreadId, updateParams]
+    [actionMutate]
   );
 
-  const handleThreadClick = useCallback(
-    (threadId: string) => {
-      // Save scroll position before opening thread
-      if (listScrollRef.current) {
-        scrollPositionRef.current = listScrollRef.current.scrollTop;
-      }
-      // Push, so browser Back closes the reading pane
-      updateParams({ thread: threadId }, true);
-    },
-    [updateParams]
-  );
+  const handleThreadClick = useCallback((threadId: string) => {
+    // Save scroll position before opening thread
+    if (listScrollRef.current) {
+      scrollPositionRef.current = listScrollRef.current.scrollTop;
+    }
+    // Push, so browser Back closes the reading pane
+    updateParamsRef.current({ thread: threadId }, true);
+  }, []);
 
   // Restore scroll position when returning from thread view
   useEffect(() => {
@@ -248,22 +258,54 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     }
   }, [selectedThreadId]);
 
+  const handleToggleSelect = useCallback(
+    (id: string) => {
+      setSelectAllPages(false);
+      selection.toggleSelect(id);
+    },
+    [selection.toggleSelect]
+  );
+
+  const handleSelectClick = useCallback(
+    (id: string, index: number, shiftKey: boolean) => {
+      setSelectAllPages(false);
+      selection.selectClick(id, index, shiftKey);
+    },
+    [selection.selectClick]
+  );
+
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectAllPages(false);
+    selection.toggleSelectAll();
+  }, [selection.toggleSelectAll]);
+
+  const handleSelectIds = useCallback(
+    (ids: string[]) => {
+      setSelectAllPages(false);
+      selection.selectIds(ids);
+    },
+    [selection.selectIds]
+  );
+
   const handleToggleSelectAllPages = useCallback(() => {
+    if (isSearching) {
+      setSelectAllPages(false);
+      return;
+    }
     if (selectAllPages) {
-      // Clear select-all-pages mode
       setSelectAllPages(false);
       selection.clearSelection();
     } else {
-      // Enable select-all-pages mode (select all visible first)
       selection.selectIds(activeThreads.map((t) => t.id));
       setSelectAllPages(true);
     }
-  }, [selectAllPages, selection, activeThreads]);
+  }, [isSearching, selectAllPages, selection, activeThreads]);
 
   const handleBulkAction = useCallback(
     (actionStr: string) => {
       const ids = Array.from(selection.selectedIds);
-      if (ids.length === 0 && !selectAllPages) return;
+      const effectiveSelectAll = !isSearching && selectAllPages;
+      if (ids.length === 0 && !effectiveSelectAll) return;
 
       let action = actionStr;
       let moveFolder: string | undefined;
@@ -286,21 +328,34 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           threadIds: ids,
           action,
           label: moveFolder,
-          selectAll: selectAllPages || undefined,
-          filterLabel: selectAllPages ? label : undefined,
-          filterDomainId: selectAllPages ? domainId : undefined,
+          selectAll: effectiveSelectAll || undefined,
+          filterLabel: effectiveSelectAll ? label : undefined,
+          filterDomainId: effectiveSelectAll ? domainId : undefined,
         },
         {
           onSuccess: () => {
             if (removesFromView) {
               selection.clearSelection();
               setSelectAllPages(false);
+              if (selectedThreadId && (effectiveSelectAll || ids.includes(selectedThreadId))) {
+                updateParams({ thread: null });
+              }
             }
           },
         }
       );
     },
-    [selection.selectedIds, selection.clearSelection, bulkMutation, selectAllPages, label, domainId]
+    [
+      selection.selectedIds,
+      selection.clearSelection,
+      bulkMutation,
+      isSearching,
+      selectAllPages,
+      label,
+      domainId,
+      selectedThreadId,
+      updateParams,
+    ]
   );
 
   const handleMarkAllRead = useCallback(() => {
@@ -357,6 +412,65 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
     );
   }, [bulkMutation, label, domainId, qc]);
 
+  const shortcutController = useMemo(
+    () => ({
+      threads: activeThreads,
+      selectedIds: selection.selectedIds,
+      toggleSelect: handleToggleSelect,
+      handleBulkAction,
+      handleRefresh,
+      focusedIndex,
+      setFocusedIndex,
+      handleStar,
+      handleAction,
+      label,
+      domainId,
+      onThreadClick: handleThreadClick,
+    }),
+    [
+      activeThreads,
+      selection.selectedIds,
+      handleToggleSelect,
+      handleBulkAction,
+      handleRefresh,
+      focusedIndex,
+      handleStar,
+      handleAction,
+      label,
+      domainId,
+      handleThreadClick,
+    ]
+  );
+
+  // Prefetch the message view once the list is idle so clicking a row opens without a flash.
+  const threadViewPrefetchedRef = useRef(false);
+  const prefetchThreadView = useCallback(() => {
+    if (threadViewPrefetchedRef.current) return;
+    threadViewPrefetchedRef.current = true;
+    void loadThreadView().then((m) => m.prefetchThreadSanitizer?.());
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || activeThreads.length === 0 || threadViewPrefetchedRef.current) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(prefetchThreadView, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(prefetchThreadView, 600);
+    return () => clearTimeout(timer);
+  }, [isLoading, activeThreads.length, prefetchThreadView]);
+
+  useEffect(() => {
+    setThreadListShortcutController(shortcutController);
+    return () => setThreadListShortcutController(null);
+  }, [shortcutController]);
+
   if (isLoading) {
     return (
       <div className="h-full flex flex-col">
@@ -392,6 +506,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
           className="flex-1 flex items-center gap-2 max-w-md"
           onSubmit={(e) => {
             e.preventDefault();
+            setSelectAllPages(false);
             updateParams(
               { q: searchInput.trim() || null, page: null, thread: null },
               true
@@ -413,9 +528,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
             <>
               <button
                 type="button"
-                onClick={() =>
-                  updateParams({ scope: scopeFolder ? null : "folder", page: null })
-                }
+                onClick={() => {
+                  setSelectAllPages(false);
+                  updateParams({ scope: scopeFolder ? null : "folder", page: null });
+                }}
                 className={`h-9 whitespace-nowrap px-3 text-xs lowercase transition-colors ${scopeFolder ? "bg-foreground text-background" : "bg-plate-2 text-muted-foreground hover:text-foreground"}`}
                 title={scopeFolder ? "Searching this folder only" : "Searching all mail"}
               >
@@ -424,6 +540,7 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               <button
                 type="button"
                 onClick={() => {
+                  setSelectAllPages(false);
                   setSearchInput("");
                   updateParams({ q: null, scope: null, page: null });
                 }}
@@ -447,10 +564,10 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
         allSelected={selection.allSelected}
         someSelected={selection.someSelected}
         hasSelection={selection.selectedIds.size > 0}
-        selectAllPages={selectAllPages}
-        onToggleSelectAll={selection.toggleSelectAll}
-        onSelectIds={selection.selectIds}
-        onToggleSelectAllPages={handleToggleSelectAllPages}
+        selectAllPages={isSearching ? false : selectAllPages}
+        onToggleSelectAll={handleToggleSelectAll}
+        onSelectIds={handleSelectIds}
+        onToggleSelectAllPages={isSearching ? undefined : handleToggleSelectAllPages}
         onBulkAction={handleBulkAction}
         onRefresh={handleRefresh}
         onMarkAllRead={!isSearching && label !== "trash" && label !== "spam" && label !== "drafts" ? handleMarkAllRead : undefined}
@@ -466,7 +583,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
 
       {isSearching ? (
         /* Search results */
-        <div ref={listScrollRef} className="flex-1 overflow-y-auto overflow-x-hidden relative">
+        <div
+          ref={listScrollRef}
+          onPointerEnter={prefetchThreadView}
+          onFocus={prefetchThreadView}
+          className="flex-1 overflow-y-auto overflow-x-hidden relative"
+        >
           {searchFetching ? (
             <div className="flex items-center justify-center h-32">
               <Spinner className="h-6 w-6" />
@@ -496,9 +618,8 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               selectedId={selectedThreadId ?? undefined}
               selectedIds={selection.selectedIds}
               focusedIndex={focusedIndex}
-              onToggleSelect={selection.toggleSelect}
-              onSelectClick={selection.selectClick}
-              onToggleSelectAll={selection.toggleSelectAll}
+              onToggleSelect={handleToggleSelect}
+              onSelectClick={handleSelectClick}
               onStar={handleStar}
               onAction={handleAction}
               onThreadClick={handleThreadClick}
@@ -509,7 +630,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
       ) : (
         <>
           {/* Thread list or empty state */}
-          <div ref={listScrollRef} className={`flex-1 overflow-y-auto overflow-x-hidden relative ${refreshing ? "opacity-60" : ""}`}>
+          <div
+            ref={listScrollRef}
+            onPointerEnter={prefetchThreadView}
+            onFocus={prefetchThreadView}
+            className={`flex-1 overflow-y-auto overflow-x-hidden relative ${refreshing ? "opacity-60" : ""}`}
+          >
             {threads.length === 0 ? (
               <EmptyState>{EMPTY_MESSAGES[label] ?? `No messages with label “${label}”`}</EmptyState>
             ) : (
@@ -520,9 +646,8 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
                 selectedId={selectedThreadId ?? undefined}
                 selectedIds={selection.selectedIds}
                 focusedIndex={focusedIndex}
-                onToggleSelect={selection.toggleSelect}
-              onSelectClick={selection.selectClick}
-                onToggleSelectAll={selection.toggleSelectAll}
+                onToggleSelect={handleToggleSelect}
+                onSelectClick={handleSelectClick}
                 onStar={handleStar}
                 onAction={handleAction}
                 onThreadClick={handleThreadClick}
@@ -535,31 +660,22 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
   );
 
   return (
-    <ThreadListProvider
-      value={{
-        threads: activeThreads,
-        selectedIds: selection.selectedIds,
-        toggleSelect: selection.toggleSelect,
-        handleBulkAction,
-        handleRefresh,
-        focusedIndex,
-        setFocusedIndex,
-        handleStar,
-        handleAction,
-        label,
-        domainId,
-        onThreadClick: handleThreadClick,
-      }}
-    >
-      <div className="h-full flex">
-        {/* List pane — hidden on mobile when a thread is selected */}
-        <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
-          {listPane}
-        </div>
+    <div className="h-full flex">
+      {/* List pane — hidden on mobile when a thread is selected */}
+      <div className={`${selectedThreadId ? "hidden md:block print:hidden w-full md:w-[380px] md:shrink-0 md:border-r" : "flex-1"} h-full`}>
+        {listPane}
+      </div>
 
-        {/* Detail pane — full-width on mobile */}
-        {selectedThreadId && (
-          <div className="flex-1 h-full overflow-hidden">
+      {/* Detail pane — full-width on mobile */}
+      {selectedThreadId && (
+        <div className="flex-1 h-full overflow-hidden">
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center h-full">
+                <Spinner className="h-6 w-6" />
+              </div>
+            }
+          >
             <ThreadView
               key={selectedThreadId}
               threadId={selectedThreadId}
@@ -567,9 +683,9 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
               label={label}
               onBack={() => updateParams({ thread: null })}
             />
-          </div>
-        )}
-      </div>
-    </ThreadListProvider>
+          </Suspense>
+        </div>
+      )}
+    </div>
   );
 }

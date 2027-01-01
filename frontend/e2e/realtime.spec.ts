@@ -13,7 +13,7 @@ import {
  *
  * Prerequisites:
  *   - Full stack running (frontend :3000, backend :8080)
- *   - WebSocket endpoint available at /ws
+ *   - WebSocket endpoint available at /api/ws
  */
 
 test.describe("Real-time Updates", () => {
@@ -32,32 +32,14 @@ test.describe("Real-time Updates", () => {
     // Wait for the app to load
     await page.waitForSelector("button:has-text('Compose'):visible", { timeout: 15000 });
 
-    // Simulate going offline by disabling network
+    const banner = page.getByText("Offline", { exact: true }).filter({ visible: true });
     await page.context().setOffline(true);
-
-    // Wait a few seconds for the disconnect to be detected (app has a 3s delay)
-    await page.waitForTimeout(5000);
-
-    // Check for offline indicator — could be a banner, toast, or status text
-    const offlineBanner = page.locator("text=Offline").or(
-      page.locator("text=Reconnecting").or(
-        page.locator("text=Connection lost").or(
-          page.locator("[data-testid='offline-banner']")
-        )
-      )
-    );
-
-    const isVisible = await offlineBanner.isVisible().catch(() => false);
-    if (!isVisible) {
-      // Some implementations use a subtle indicator
-      test.skip(true, "Offline banner not detected — may use different indicator");
-      return;
+    try {
+      await expect(banner).toBeVisible({ timeout: 10000 });
+    } finally {
+      await page.context().setOffline(false);
     }
-
-    await expect(offlineBanner.first()).toBeVisible();
-
-    // Restore network
-    await page.context().setOffline(false);
+    await expect(banner).toHaveCount(0, { timeout: 10000 });
   });
 
   test("tab title updates with unread count", async ({ page }) => {

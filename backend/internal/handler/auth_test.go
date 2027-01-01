@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/inboxes/backend/internal/middleware"
-	"github.com/inboxes/backend/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -665,7 +664,7 @@ func TestLogout_WithClaims(t *testing.T) {
 func TestSignup_Success(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CountUsersFn: func(ctx context.Context) (int, error) {
 				return 0, nil
 			},
@@ -703,7 +702,7 @@ func TestSignup_PublicRegistrationDoesNotGrantOwner(t *testing.T) {
 	t.Parallel()
 	var emailVerified, isOwner bool
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CountUsersFn: func(ctx context.Context) (int, error) {
 				return 2, nil
 			},
@@ -734,7 +733,7 @@ func TestSignup_PublicRegistrationDoesNotGrantOwner(t *testing.T) {
 func TestSignup_DuplicateEmail(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CountUsersFn: func(ctx context.Context) (int, error) {
 				return 0, nil
 			},
@@ -757,7 +756,7 @@ func TestLogin_Success(t *testing.T) {
 	t.Parallel()
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("Password1"), bcrypt.MinCost)
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserByEmailFn: func(ctx context.Context, email string) (string, string, string, string, string, string, bool, error) {
 				return "user1", "org1", "Alice", "admin", "active", string(hashedPw), true, nil
 			},
@@ -800,7 +799,7 @@ func TestLogin_WrongPassword(t *testing.T) {
 	t.Parallel()
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("CorrectPassword1"), bcrypt.MinCost)
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserByEmailFn: func(ctx context.Context, email string) (string, string, string, string, string, string, bool, error) {
 				return "user1", "org1", "Alice", "admin", "active", string(hashedPw), true, nil
 			},
@@ -818,7 +817,7 @@ func TestLogin_WrongPassword(t *testing.T) {
 func TestLogin_UserNotFound(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserByEmailFn: func(ctx context.Context, email string) (string, string, string, string, string, string, bool, error) {
 				return "", "", "", "", "", "", false, errors.New("no rows")
 			},
@@ -839,7 +838,7 @@ func TestLogin_DisabledUser(t *testing.T) {
 	t.Parallel()
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("Password1"), bcrypt.MinCost)
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserByEmailFn: func(ctx context.Context, email string) (string, string, string, string, string, string, bool, error) {
 				return "user1", "org1", "Alice", "admin", "disabled", string(hashedPw), true, nil
 			},
@@ -865,7 +864,7 @@ func TestLogin_UnverifiedEmail(t *testing.T) {
 	t.Parallel()
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("Password1"), bcrypt.MinCost)
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetUserByEmailFn: func(ctx context.Context, email string) (string, string, string, string, string, string, bool, error) {
 				return "user1", "org1", "Alice", "admin", "active", string(hashedPw), false, nil
 			},
@@ -889,7 +888,7 @@ func TestLogin_UnverifiedEmail(t *testing.T) {
 func TestVerifyEmail_Success(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			VerifyEmailFn: func(ctx context.Context, email, code string) (string, string, string, string, error) {
 				if email == "alice@example.com" && code == "123456" {
 					return "user1", "org1", "Alice", "admin", nil
@@ -930,7 +929,7 @@ func TestVerifyEmail_Success(t *testing.T) {
 func TestVerifyEmail_ExpiredCode(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			VerifyEmailFn: func(ctx context.Context, email, code string) (string, string, string, string, error) {
 				return "", "", "", "", errors.New("expired")
 			},
@@ -953,7 +952,7 @@ func TestVerifyEmail_ExpiredCode(t *testing.T) {
 func TestVerifyEmail_WrongCode(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			VerifyEmailFn: func(ctx context.Context, email, code string) (string, string, string, string, error) {
 				return "", "", "", "", errors.New("wrong code")
 			},
@@ -973,7 +972,7 @@ func TestVerifyEmail_WrongCode(t *testing.T) {
 func TestResendVerification_Success(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ResendVerificationCodeFn: func(ctx context.Context, email, code string, expires time.Time) (int64, error) {
 				return 0, nil // no rows affected — user doesn't exist, but return 200 anyway
 			},
@@ -996,7 +995,7 @@ func TestResendVerification_Success(t *testing.T) {
 func TestForgotPassword_AlwaysReturns200(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SetResetTokenFn: func(ctx context.Context, email, token string, expires time.Time) (int64, error) {
 				return 0, nil // no rows affected — user doesn't exist
 			},
@@ -1020,7 +1019,7 @@ func TestForgotPassword_AlwaysReturns200(t *testing.T) {
 func TestResetPassword_ValidToken(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ResetPasswordFn: func(ctx context.Context, passwordHash, token string) (string, error) {
 				if token == "valid-token" {
 					return "user1", nil
@@ -1047,7 +1046,7 @@ func TestResetPassword_ValidToken(t *testing.T) {
 func TestResetPassword_ExpiredToken(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ResetPasswordFn: func(ctx context.Context, passwordHash, token string) (string, error) {
 				return "", errors.New("expired token")
 			},
@@ -1070,7 +1069,7 @@ func TestResetPassword_ExpiredToken(t *testing.T) {
 func TestClaimInvite_Success(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ClaimInviteFn: func(ctx context.Context, passwordHash, name, token string) (string, string, string, string, error) {
 				if token == "valid-invite" {
 					return "user2", "org1", "bob@example.com", "member", nil
@@ -1104,7 +1103,7 @@ func TestClaimInvite_Success(t *testing.T) {
 func TestClaimInvite_ExpiredToken(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ClaimInviteFn: func(ctx context.Context, passwordHash, name, token string) (string, string, string, string, error) {
 				return "", "", "", "", errors.New("expired")
 			},
@@ -1127,7 +1126,7 @@ func TestClaimInvite_ExpiredToken(t *testing.T) {
 func TestClaimInvite_AlreadyActive(t *testing.T) {
 	t.Parallel()
 	h := &AuthHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ClaimInviteFn: func(ctx context.Context, passwordHash, name, token string) (string, string, string, string, error) {
 				return "", "", "", "", errors.New("user already active")
 			},
@@ -1148,7 +1147,7 @@ func TestChangePassword_WrongCurrent(t *testing.T) {
 	t.Parallel()
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("CorrectPassword1"), bcrypt.MinCost)
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetPasswordHashFn: func(ctx context.Context, userID string) (string, error) {
 				return string(hashedPw), nil
 			},
@@ -1174,7 +1173,7 @@ func TestChangePassword_Success(t *testing.T) {
 	hashedPw, _ := bcrypt.GenerateFromPassword([]byte("OldPassword1"), bcrypt.MinCost)
 	updateCalled := false
 	h := &UserHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			GetPasswordHashFn: func(ctx context.Context, userID string) (string, error) {
 				return string(hashedPw), nil
 			},

@@ -113,6 +113,24 @@ describe("NotificationListener", () => {
     expect(screen.queryByText("Enable notifications?")).not.toBeInTheDocument();
   });
 
+  it("handles blocked localStorage without throwing on mount or dismiss", () => {
+    const getSpy = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    const setSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    try {
+      expect(() => render(<NotificationListener />)).not.toThrow();
+      const dismissBtn = screen.getByText("Not now");
+      expect(() => fireEvent.click(dismissBtn)).not.toThrow();
+      expect(screen.queryByText("Enable notifications?")).not.toBeInTheDocument();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
+  });
+
   it("shows toast on email.received with from and subject", () => {
     render(<NotificationListener />);
     expect(subscriptionCallbacks["email.received"]).toBeDefined();

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-
 	"github.com/inboxes/backend/internal/middleware"
+	"github.com/inboxes/backend/internal/store"
 )
 
 func TestNewHub_DefaultMaxConns(t *testing.T) {
@@ -57,7 +57,7 @@ func TestSendToOrgFiltered_AdminAlwaysReceives(t *testing.T) {
 	}
 	h.clients["admin1"] = map[*Client]bool{adminClient: true}
 
-	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, `{"event":"test"}`)
+	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, []byte(`{"event":"test"}`))
 
 	select {
 	case msg := <-adminClient.send:
@@ -81,7 +81,7 @@ func TestSendToOrgFiltered_MemberWithMatchingAlias(t *testing.T) {
 	}
 	h.clients["member1"] = map[*Client]bool{memberClient: true}
 
-	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, `{"event":"test"}`)
+	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, []byte(`{"event":"test"}`))
 
 	select {
 	case <-memberClient.send:
@@ -103,7 +103,7 @@ func TestSendToOrgFiltered_MemberWithoutAlias(t *testing.T) {
 	}
 	h.clients["member1"] = map[*Client]bool{memberClient: true}
 
-	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, `{"event":"test"}`)
+	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, []byte(`{"event":"test"}`))
 
 	select {
 	case <-memberClient.send:
@@ -125,7 +125,7 @@ func TestSendToOrgFiltered_DifferentOrgExcluded(t *testing.T) {
 	}
 	h.clients["user1"] = map[*Client]bool{otherClient: true}
 
-	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, `{"event":"test"}`)
+	h.sendToOrgFiltered("org1", []string{"alias:user@test.com"}, []byte(`{"event":"test"}`))
 
 	select {
 	case <-otherClient.send:
@@ -148,7 +148,7 @@ func TestSendToOrgFiltered_AliasLabelParsing(t *testing.T) {
 	h.clients["member1"] = map[*Client]bool{memberClient: true}
 
 	// alias labels are in "alias:addr" format
-	h.sendToOrgFiltered("org1", []string{"alias:info@company.com", "alias:support@company.com"}, `{"event":"test"}`)
+	h.sendToOrgFiltered("org1", []string{"alias:info@company.com", "alias:support@company.com"}, []byte(`{"event":"test"}`))
 
 	select {
 	case <-memberClient.send:
@@ -166,7 +166,7 @@ func TestSendToOrg_AllClientsInOrg(t *testing.T) {
 	h.clients["u1"] = map[*Client]bool{c1: true}
 	h.clients["u2"] = map[*Client]bool{c2: true}
 
-	h.sendToOrg("org1", `{"event":"broadcast"}`)
+	h.sendToOrg("org1", []byte(`{"event":"broadcast"}`))
 
 	for _, c := range []*Client{c1, c2} {
 		select {
@@ -185,7 +185,7 @@ func TestSendToOrg_OtherOrgExcluded(t *testing.T) {
 	h.clients["u1"] = map[*Client]bool{c1: true}
 	h.clients["u2"] = map[*Client]bool{c2: true}
 
-	h.sendToOrg("org1", `{"event":"test"}`)
+	h.sendToOrg("org1", []byte(`{"event":"test"}`))
 
 	select {
 	case <-c2.send:
@@ -364,17 +364,7 @@ func TestServeWS_AcceptsTheSessionCookie(t *testing.T) {
 	h := NewHub(nil, nil, 5, time.Minute)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.ctx = ctx
-	go func() {
-		for {
-			select {
-			case <-h.register:
-			case <-h.unregister:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
+	go h.Run(ctx)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ServeWS(h, secret, "http://localhost", w, r)
 	}))
@@ -410,5 +400,46 @@ func TestServeWS_AcceptsTheSessionCookie(t *testing.T) {
 	}
 	if got := dial(nil); got != http.StatusUnauthorized {
 		t.Errorf("no cookie: got %d, want 401", got)
+	}
+}
+
+func TestUnregisterAfterRevocation(t *testing.T) {
+	h := NewHub(nil, nil, 1, time.Minute)
+	conn, cleanup := newTestWSConn(t)
+	defer cleanup()
+	c := &Client{UserID: "u", send: make(chan []byte), conn: conn}
+	h.clients[c.UserID] = map[*Client]bool{c: true}
+	h.disconnectUser(c.UserID)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan any, 1)
+	go func() { defer func() { done <- recover() }(); h.Run(ctx) }()
+	h.Unregister(c)
+	cancel()
+	if failure := <-done; failure != nil {
+		t.Fatalf("unregister panicked: %v", failure)
+	}
+}
+
+type disabledMemberStore struct{ store.Store }
+
+func (disabledMemberStore) GetAccountMembership(context.Context, string, string) (store.LoginMembership, error) {
+	return store.LoginMembership{Status: "disabled"}, nil
+}
+
+func TestServeWSRejectsDisabledMembership(t *testing.T) {
+	h := NewHub(nil, disabledMemberStore{}, 1, time.Minute)
+	token, _, err := middleware.GenerateSessionToken("secret", "u", "org", "admin", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/api/ws", nil)
+	for _, name := range []string{middleware.SessionCookie, "token"} {
+		req.AddCookie(&http.Cookie{Name: name, Value: token})
+	}
+	w := httptest.NewRecorder()
+	ServeWS(h, "secret", "", w, req)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("disabled membership reached upgrade: %d", w.Code)
 	}
 }

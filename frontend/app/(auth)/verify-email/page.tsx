@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
@@ -21,7 +21,12 @@ function VerifyEmailForm() {
   const [emailParam, setEmailParam] = useState("");
 
   useEffect(() => {
-    const stored = sessionStorage.getItem("verify-email") || "";
+    let stored = "";
+    try {
+      stored = sessionStorage.getItem("verify-email") || "";
+    } catch {
+      stored = "";
+    }
     if (!stored) {
       router.replace("/login");
       return;
@@ -36,6 +41,7 @@ function VerifyEmailForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading || code.length !== 6) return;
     setError("");
     setLoading(true);
 
@@ -44,6 +50,7 @@ function VerifyEmailForm() {
         email: emailParam,
         code,
       });
+      try { sessionStorage.removeItem("verify-email"); } catch { /* ignore */ }
       router.push("/onboarding");
     } catch (err) {
       if (err instanceof ApiError) {
@@ -57,6 +64,7 @@ function VerifyEmailForm() {
   }
 
   async function handleResend() {
+    if (resending || !emailParam) return;
     setError("");
     setResending(true);
     setResendSuccess(false);
@@ -71,6 +79,16 @@ function VerifyEmailForm() {
     } finally {
       setResending(false);
     }
+  }
+
+  if (!emailParam) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center p-12">
+          <Spinner className="h-6 w-6" />
+        </CardContent>
+      </Card>
+    );
   }
 
   return (
@@ -101,8 +119,10 @@ function VerifyEmailForm() {
             </label>
             <Input
               id="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="000000"
               maxLength={6}
               pattern="[0-9]{6}"
@@ -134,9 +154,5 @@ function VerifyEmailForm() {
 }
 
 export default function VerifyEmailPage() {
-  return (
-    <Suspense fallback={<Spinner />}>
-      <VerifyEmailForm />
-    </Suspense>
-  );
+  return <VerifyEmailForm />;
 }

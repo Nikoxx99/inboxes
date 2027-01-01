@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +36,7 @@ function ResetPasswordForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
 
     if (password !== confirm) {
@@ -61,6 +63,24 @@ function ResetPasswordForm() {
     } finally {
       setLoading(false);
     }
+  }
+
+  if (!token) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Invalid reset link</CardTitle>
+          <CardDescription>
+            This password reset link is missing or invalid. Request a new one to continue.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter>
+          <Link href="/forgot-password" className="link text-sm">
+            Request a new reset link
+          </Link>
+        </CardFooter>
+      </Card>
+    );
   }
 
   return (

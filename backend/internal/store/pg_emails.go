@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -253,12 +252,9 @@ func (s *PgStore) SearchEmails(ctx context.Context, orgID, query string, domainI
 	}
 	f := parseSearchQuery(query)
 
-	base := ` FROM threads t
-		JOIN emails e ON e.thread_id = t.id
-		WHERE e.org_id = $1 AND t.deleted_at IS NULL`
-	args := []interface{}{orgID}
-	argIdx := 2
-
+	base, args := threadFilter(orgID, label, domainID, role, aliasAddrs)
+	base += ` AND EXISTS (SELECT 1 FROM emails e WHERE e.thread_id=t.id AND e.org_id=t.org_id`
+	argIdx := len(args) + 1
 	addArg := func(cond string, val interface{}) {
 		base += strings.ReplaceAll(cond, "$N", "$"+strconv.Itoa(argIdx))
 		args = append(args, val)
@@ -283,103 +279,7 @@ func (s *PgStore) SearchEmails(ctx context.Context, orgID, query string, domainI
 	if f.After != "" && isSearchDate(f.After) {
 		addArg(" AND e.created_at >= $N::date", f.After)
 	}
-	if domainID != "" {
-		addArg(" AND e.domain_id = $N", domainID)
-	}
-
-	// Optional folder scope. "archive" is label-absence, the rest are labels.
-	switch label {
-	case "":
-		// all mail — no scope filter
-	case "archive":
-		base += ` AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('inbox','trash','spam'))`
-	default:
-		addArg(` AND EXISTS (SELECT 1 FROM thread_labels tl WHERE tl.thread_id = t.id AND tl.label = $N)`, label)
-		if label != "trash" && label != "spam" {
-			base += ` AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		}
-	}
-
-	// Alias visibility filter for non-admins
-	if role != "admin" {
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		labels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			labels[i] = "alias:" + addr
-		}
-		addArg(` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id = t.id AND al.label = ANY($N::text[]))`, labels)
-	}
-
-	var total int
-	if err := s.q.QueryRow(ctx, "SELECT COUNT(DISTINCT t.id)"+base, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-
-	sqlQuery := `SELECT DISTINCT ON (t.id)
-		t.id, t.domain_id, t.subject, t.participant_emails,
-		t.last_message_at, t.message_count, t.unread_count,
-		t.snippet, t.last_sender, t.original_to, t.created_at` + base
-	sqlQuery = "SELECT * FROM (" + sqlQuery + ") sub ORDER BY last_message_at DESC" +
-		" LIMIT $" + strconv.Itoa(argIdx) + " OFFSET $" + strconv.Itoa(argIdx+1)
-	args = append(args, limit, (page-1)*limit)
-
-	rows, err := s.q.Query(ctx, sqlQuery, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	var results []map[string]any
-	var threadIDs []string
-	for rows.Next() {
-		var id, dID, subject, snippet, lastSender string
-		var originalTo *string
-		var participants json.RawMessage
-		var lastMessageAt, createdAt time.Time
-		var messageCount, unreadCount int
-
-		rows.Scan(&id, &dID, &subject, &participants,
-			&lastMessageAt, &messageCount, &unreadCount,
-			&snippet, &lastSender, &originalTo, &createdAt)
-
-		t := map[string]any{
-			"id":                 id,
-			"domain_id":          dID,
-			"subject":            subject,
-			"participant_emails": participants,
-			"last_message_at":    lastMessageAt,
-			"message_count":      messageCount,
-			"unread_count":       unreadCount,
-			"snippet":            snippet,
-			"last_sender":        lastSender,
-			"created_at":         createdAt,
-		}
-		if originalTo != nil {
-			t["original_to"] = *originalTo
-		}
-		results = append(results, t)
-		threadIDs = append(threadIDs, id)
-	}
-	if results == nil {
-		results = []map[string]any{}
-	}
-
-	// Batch-fetch labels for all result threads
-	if len(threadIDs) > 0 {
-		labelMap, _ := s.BatchFetchLabels(ctx, threadIDs)
-		for _, t := range results {
-			tid := t["id"].(string)
-			if lbls, ok := labelMap[tid]; ok {
-				t["labels"] = lbls
-			} else {
-				t["labels"] = []string{}
-			}
-		}
-	}
-
-	return results, total, nil
+	return s.threadPage(ctx, base+")", args, page, limit, false)
 }
 
 func (s *PgStore) ListAdminJobs(ctx context.Context, orgID string) ([]map[string]any, error) {

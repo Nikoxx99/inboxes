@@ -546,4 +546,69 @@ describe("OnboardingPage", () => {
     expect(mockRefreshDomains).toHaveBeenCalled();
     expect(mockRefreshUnreadCounts).toHaveBeenCalled();
   });
+
+  it("resumes an in-progress sync without calling startSync again", async () => {
+    mockApi.get.mockImplementation((url: string) => {
+      if (url === "/api/onboarding/status") {
+        return Promise.resolve({
+          step: "sync",
+          sync_in_progress: true,
+          sync_job_id: "job-42",
+        });
+      }
+      if (url === "/api/domains/all") {
+        return Promise.resolve(FAKE_DOMAINS);
+      }
+      return Promise.resolve({});
+    });
+
+    render(<OnboardingPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Import email history")).toBeInTheDocument();
+    });
+
+    expect(mockResumeJob).toHaveBeenCalledWith("job-42");
+    expect(mockStartSync).not.toHaveBeenCalled();
+  });
+
+  it("displays an error alert when saving selected domains fails", async () => {
+    setupDomainsStep();
+    const { ApiError } = await import("@/lib/api");
+    mockApi.post.mockRejectedValueOnce(new ApiError(500, "Failed to save domains"));
+
+    render(<OnboardingPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Your domains")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Continue with 2 domains/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Failed to save domains");
+    });
+  });
+
+  it("offers a retry button when sync fails instead of spinning forever", async () => {
+    mockSyncJobReturn = {
+      ...mockSyncJobReturn,
+      error: "Rate limited by Resend",
+      isRunning: false,
+      isFailed: true,
+    };
+
+    setupSyncStep();
+    render(<OnboardingPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Rate limited by Resend")).toBeInTheDocument();
+    });
+
+    const retryBtn = screen.getByRole("button", { name: /Retry import/i });
+    expect(retryBtn).toBeInTheDocument();
+    mockStartSync.mockClear();
+    fireEvent.click(retryBtn);
+    expect(mockStartSync).toHaveBeenCalledTimes(1);
+  });
 });

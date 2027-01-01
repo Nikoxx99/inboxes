@@ -206,3 +206,66 @@ func TestUpdateDomainVisibilityEmptyList(t *testing.T) {
 		t.Errorf("expected 2 total domains, got %d", len(all))
 	}
 }
+
+func TestDomainOwnershipOnImport(t *testing.T) {
+	ctx := context.Background()
+	org, _ := seedOrg(t, "domain-owner", "owner@import.test", "Password1")
+	other, _ := seedOrg(t, "domain-other", "other@import.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org); cleanupOrg(t, other) })
+	name := "owner-import.test"
+	id := seedDomain(t, org, name)
+	check := func() {
+		var status, remote string
+		if err := testPool.QueryRow(ctx, "SELECT status, resend_domain_id FROM domains WHERE id=$1", id).Scan(&status, &remote); err != nil {
+			t.Fatal(err)
+		}
+		if status != "active" || remote != "resend-"+name {
+			t.Errorf("other workspace changed domain: %s %s", status, remote)
+		}
+	}
+	if err := testStore.SyncDomains(ctx, other, []store.ResendDomainInfo{{Name: name, ID: "different", Status: "pending"}}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if got, err := testStore.UpsertDomain(ctx, other, name, "different", "pending", nil, 0); err == nil || got != "" {
+		t.Errorf("import returned another workspace's domain: %q %v", got, err)
+	}
+	check()
+}
+
+func TestSidebarChangesAtomic(t *testing.T) {
+	ctx := context.Background()
+	org, _ := seedOrg(t, "sidebar", "admin@sidebar.test", "Password1")
+	t.Cleanup(func() { cleanupOrg(t, org) })
+	d := seedDomain(t, org, "sidebar.test")
+	l, err := testStore.CreateOrgLabel(ctx, org, "Projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		table, id string
+		reorder   func(context.Context, string, []store.DomainOrder) error
+	}{
+		{"domains", d, testStore.ReorderDomains}, {"org_labels", l, testStore.ReorderOrgLabels},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			order := []store.DomainOrder{{ID: tc.id, Order: 1}, {ID: tc.id, Order: 4}}
+			if err := tc.reorder(ctx, org, order); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.reorder(ctx, org, []store.DomainOrder{{ID: tc.id, Order: 5}, {ID: "invalid"}}); err == nil {
+				t.Error("reported success for invalid order")
+			}
+			var got int
+			if err := testPool.QueryRow(ctx, "SELECT display_order FROM "+tc.table+" WHERE id=$1", tc.id).Scan(&got); err != nil || got != 4 {
+				t.Errorf("order = %d, want 4: %v", got, err)
+			}
+		})
+	}
+	if err := testStore.UpdateDomainVisibility(ctx, org, []string{"invalid"}); err == nil {
+		t.Error("accepted invalid selection")
+	}
+	if n, err := testStore.CountVisibleDomains(ctx, org); err != nil || n != 1 {
+		t.Errorf("visible = %d, want 1: %v", n, err)
+	}
+}

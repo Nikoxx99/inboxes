@@ -1,6 +1,11 @@
 import DOMPurify from "dompurify";
 import { sanitizeLinkNode } from "./sanitize-links";
 
+// Mail filters are temporary. Keep them separate from the editor's hooks.
+const mailPurifier = typeof window !== "undefined" && typeof DOMPurify === "function"
+  ? DOMPurify(window)
+  : DOMPurify;
+
 export const ALLOWED_CSS_PROPERTIES = new Set([
   'color', 'background-color', 'font-size', 'font-weight',
   'font-family', 'font-style', 'text-align', 'text-decoration',
@@ -30,7 +35,7 @@ export const ALLOWED_ATTR = [
 export function sanitizeEmailHtml(html: string, showImages: boolean, stripTracking = true) {
   let hasBlockedImages = false;
 
-  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  const sanitizeAttributes = (node: Element) => {
     // Block external images (tracking pixels)
     if (node.tagName === 'IMG') {
       const src = node.getAttribute('src');
@@ -55,7 +60,7 @@ export function sanitizeEmailHtml(html: string, showImages: boolean, stripTracki
         const prop = style[i];
         if (ALLOWED_CSS_PROPERTIES.has(prop)) {
           const value = style.getPropertyValue(prop);
-          if (!value.includes('url(')) {
+          if (!/url\s*\(/i.test(value)) {
             safeStyles.push(`${prop}: ${value}`);
           }
         }
@@ -66,13 +71,13 @@ export function sanitizeEmailHtml(html: string, showImages: boolean, stripTracki
         node.removeAttribute('style');
       }
     }
-  });
+  };
 
-  const result = DOMPurify.sanitize(html, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-  });
-
-  DOMPurify.removeAllHooks();
-  return { html: result, hasBlockedImages };
+  mailPurifier.addHook("afterSanitizeAttributes", sanitizeAttributes);
+  try {
+    const result = mailPurifier.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
+    return { html: result, hasBlockedImages };
+  } finally {
+    mailPurifier.removeAllHooks();
+  }
 }

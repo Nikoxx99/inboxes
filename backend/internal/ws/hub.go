@@ -8,14 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/inboxes/backend/internal/store"
 	"github.com/inboxes/backend/internal/util"
 	"github.com/redis/go-redis/v9"
 )
 
 type Hub struct {
-	ctx                context.Context
+	done               chan struct{}
 	clients            map[string]map[*Client]bool // userID -> set of clients
 	register           chan *Client
 	unregister         chan *Client
@@ -44,7 +43,7 @@ func NewHub(rdb *redis.Client, st store.Store, maxConnsPerUser int, tokenCheckIn
 		tokenCheckInterval = 1 * time.Minute
 	}
 	return &Hub{
-		ctx:                context.Background(),
+		done:               make(chan struct{}),
 		clients:            make(map[string]map[*Client]bool),
 		register:           make(chan *Client),
 		unregister:         make(chan *Client),
@@ -56,13 +55,16 @@ func NewHub(rdb *redis.Client, st store.Store, maxConnsPerUser int, tokenCheckIn
 }
 
 func (h *Hub) Run(ctx context.Context) {
-	h.ctx = ctx
-	util.SafeGo("ws-subscribe-redis", func() { h.subscribeRedis(ctx) })
-	util.SafeGo("ws-disconnect-listener", func() { h.subscribeDisconnect(ctx) })
+	defer close(h.done)
+	if h.rdb != nil {
+		util.SafeGo("ws-subscribe-redis", func() { h.subscribeRedis(ctx) })
+		util.SafeGo("ws-disconnect-listener", func() { h.subscribeDisconnect(ctx) })
+	}
 
 	for {
 		select {
 		case client := <-h.register:
+			var evicted *Client
 			h.mu.Lock()
 			if _, ok := h.clients[client.UserID]; !ok {
 				h.clients[client.UserID] = make(map[*Client]bool)
@@ -76,30 +78,40 @@ func (h *Hub) Run(ctx context.Context) {
 					}
 				}
 				if oldest != nil {
-					oldest.conn.WriteMessage(websocket.CloseMessage,
-						websocket.FormatCloseMessage(4001, "connection limit exceeded"))
 					delete(h.clients[client.UserID], oldest)
-					close(oldest.send)
+					evicted = oldest
 					slog.Info("ws: evicted oldest connection", "user_id", client.UserID, "limit", h.maxConnsPerUser)
 				}
 			}
 			h.clients[client.UserID][client] = true
+			connections := len(h.clients[client.UserID])
 			h.mu.Unlock()
-			slog.Info("ws: client connected", "user_id", client.UserID, "connections", len(h.clients[client.UserID]))
+			if evicted != nil {
+				evicted.stop(4001, "connection limit exceeded")
+			}
+			slog.Info("ws: client connected", "user_id", client.UserID, "connections", connections)
 
 		case client := <-h.unregister:
 			h.mu.Lock()
-			if clients, ok := h.clients[client.UserID]; ok {
+			if clients := h.clients[client.UserID]; clients[client] {
+				close(client.send)
 				delete(clients, client)
 				if len(clients) == 0 {
 					delete(h.clients, client.UserID)
 				}
 			}
-			close(client.send)
 			h.mu.Unlock()
 			slog.Info("ws: client disconnected", "user_id", client.UserID)
 
 		case <-ctx.Done():
+			h.mu.Lock()
+			for _, clients := range h.clients {
+				for c := range clients {
+					close(c.send)
+				}
+			}
+			clear(h.clients)
+			h.mu.Unlock()
 			return
 		}
 	}
@@ -111,15 +123,18 @@ func (h *Hub) subscribeRedis(ctx context.Context) {
 
 	// Events that should always be sent to all org members (no alias filtering)
 	broadcastEvents := map[string]bool{
-		"sync.completed":    true,
-		"plan.changed":      true,
+		"sync.completed":     true,
+		"plan.changed":       true,
 		"thread.bulk_action": true,
 	}
 
 	ch := sub.Channel()
 	for {
 		select {
-		case msg := <-ch:
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
 			var evt eventMessage
 			if err := json.Unmarshal([]byte(msg.Payload), &evt); err != nil {
 				slog.Error("ws: parse redis event", "error", err)
@@ -141,20 +156,20 @@ func (h *Hub) subscribeRedis(ctx context.Context) {
 
 			// For thread-specific events, filter by alias permissions
 			if evt.ThreadID != "" && !broadcastEvents[evt.Event] {
-				aliasLabels, err := h.getThreadAliasLabels(ctx, evt.ThreadID)
+				aliasLabels, err := h.getThreadAliasLabels(ctx, evt.OrgID, evt.ThreadID)
 				if err != nil {
 					slog.Error("ws: alias filter query failed, dropping event",
 						"thread_id", evt.ThreadID, "event", evt.Event, "error", err)
 					continue // Fail-closed: drop event rather than broadcast to all
 				}
 				if len(aliasLabels) > 0 {
-					h.sendToOrgFiltered(evt.OrgID, aliasLabels, string(frontendMsg))
+					h.sendToOrgFiltered(evt.OrgID, aliasLabels, frontendMsg)
 					continue
 				}
 			}
 
 			// Broadcast events or threads without alias labels go to all
-			h.sendToOrg(evt.OrgID, string(frontendMsg))
+			h.sendToOrg(evt.OrgID, frontendMsg)
 
 		case <-ctx.Done():
 			return
@@ -162,7 +177,7 @@ func (h *Hub) subscribeRedis(ctx context.Context) {
 	}
 }
 
-func (h *Hub) sendToOrg(orgID string, message string) {
+func (h *Hub) sendToOrg(orgID string, message []byte) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -170,7 +185,7 @@ func (h *Hub) sendToOrg(orgID string, message string) {
 		for client := range clients {
 			if client.OrgID == orgID {
 				select {
-				case client.send <- []byte(message):
+				case client.send <- message:
 				default:
 					// Buffer full, skip
 				}
@@ -182,10 +197,10 @@ func (h *Hub) sendToOrg(orgID string, message string) {
 // getThreadAliasLabels returns the alias labels (e.g. "alias:user@domain.com")
 // associated with a thread. Used to determine which users should receive
 // real-time updates for thread-specific events.
-func (h *Hub) getThreadAliasLabels(ctx context.Context, threadID string) ([]string, error) {
+func (h *Hub) getThreadAliasLabels(ctx context.Context, orgID, threadID string) ([]string, error) {
 	rows, err := h.store.Q().Query(ctx,
-		`SELECT label FROM thread_labels WHERE thread_id = $1 AND label LIKE 'alias:%'`,
-		threadID)
+		`SELECT label FROM thread_labels WHERE thread_id = $1 AND org_id=$2 AND label LIKE 'alias:%'`,
+		threadID, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +219,7 @@ func (h *Hub) getThreadAliasLabels(ctx context.Context, threadID string) ([]stri
 
 // sendToOrgFiltered sends a message to clients in an org, but only to admins
 // and to non-admin members whose alias addresses match the thread's alias labels.
-func (h *Hub) sendToOrgFiltered(orgID string, aliasLabels []string, message string) {
+func (h *Hub) sendToOrgFiltered(orgID string, aliasLabels []string, message []byte) {
 	// Extract addresses from "alias:addr" labels
 	addrSet := make(map[string]bool, len(aliasLabels))
 	for _, label := range aliasLabels {
@@ -224,7 +239,7 @@ func (h *Hub) sendToOrgFiltered(orgID string, aliasLabels []string, message stri
 			// Admins always receive all events
 			if client.Role == "admin" {
 				select {
-				case client.send <- []byte(message):
+				case client.send <- message:
 				default:
 				}
 				continue
@@ -233,7 +248,7 @@ func (h *Hub) sendToOrgFiltered(orgID string, aliasLabels []string, message stri
 			for _, addr := range client.AliasAddresses {
 				if addrSet[addr] {
 					select {
-					case client.send <- []byte(message):
+					case client.send <- message:
 					default:
 					}
 					break
@@ -253,7 +268,10 @@ func (h *Hub) subscribeDisconnect(ctx context.Context) {
 	ch := sub.Channel()
 	for {
 		select {
-		case msg := <-ch:
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
 			userID := msg.Payload
 			h.disconnectUser(userID)
 		case <-ctx.Done():
@@ -279,17 +297,22 @@ func (h *Hub) disconnectUser(userID string) {
 	h.mu.Unlock()
 
 	for _, c := range toClose {
-		c.conn.WriteMessage(websocket.CloseMessage,
-			websocket.FormatCloseMessage(4002, "session revoked"))
-		close(c.send)
+		c.stop(4002, "session revoked")
 	}
 	slog.Info("ws: force-disconnected user", "user_id", userID, "connections", len(toClose))
 }
 
 func (h *Hub) Register(client *Client) {
-	h.register <- client
+	select {
+	case h.register <- client:
+	case <-h.done:
+		close(client.send)
+	}
 }
 
 func (h *Hub) Unregister(client *Client) {
-	h.unregister <- client
+	select {
+	case h.unregister <- client:
+	case <-h.done:
+	}
 }

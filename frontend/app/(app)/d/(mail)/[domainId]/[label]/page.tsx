@@ -6,7 +6,13 @@ import type { Label } from "@/lib/types";
 
 export default function LabelPage() {
   const params = useParams();
-  const label = params.label as string;
+  const rawLabel = params.label as string;
+  let label = rawLabel;
+  try {
+    label = decodeURIComponent(rawLabel);
+  } catch {
+    label = rawLabel;
+  }
 
   return <ThreadListPage label={label as Label} title={label} />;
 }

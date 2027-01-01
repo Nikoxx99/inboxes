@@ -172,4 +172,43 @@ describe("ContactCard", () => {
     fireEvent.click(screen.getByText("trigger"));
     expect(screen.getByText("Admin")).toBeInTheDocument();
   });
+
+  it("parses Display Name <address> cleanly and copies bare address", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(
+      <ContactCard email="Mariana Ospina <mariana@cafetostado.example>">
+        <span>trigger</span>
+      </ContactCard>
+    );
+    fireEvent.click(screen.getByText("trigger"));
+
+    expect(screen.getByText("Mariana Ospina")).toBeInTheDocument();
+    expect(screen.getByText("mariana@cafetostado.example")).toBeInTheDocument();
+    expect(screen.getByText("M")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Copy email address"));
+    expect(writeText).toHaveBeenCalledWith("mariana@cafetostado.example");
+  });
+
+  it("does not throw if clipboard write rejects", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(
+      <ContactCard email="test@example.com">
+        <span>trigger</span>
+      </ContactCard>
+    );
+    fireEvent.click(screen.getByText("trigger"));
+    fireEvent.click(screen.getByText("Copy email address"));
+    expect(writeText).toHaveBeenCalledWith("test@example.com");
+  });
 });

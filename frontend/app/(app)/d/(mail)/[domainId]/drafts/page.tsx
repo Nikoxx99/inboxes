@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 import { useEmailWindow } from "@/contexts/email-window-context";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -19,16 +20,17 @@ export default function DraftsPage() {
   const { openDraft, currentDraftId, closeCompose } = useEmailWindow();
   const qc = useQueryClient();
   const [focusedIndex, setFocusedIndex] = useState(-1);
+  const cancellingRef = useRef<Set<string>>(new Set());
 
   const { data, isLoading } = useQuery({
-    queryKey: ["drafts", domainId],
+    queryKey: queryKeys.drafts.list(domainId),
     queryFn: () =>
       api.get<{ drafts: Draft[] }>(`/api/drafts?domain_id=${domainId}`),
   });
 
   const drafts = data?.drafts ?? [];
 
-  // Reset focus when drafts change
+  // Reset focus when domain changes
   useEffect(() => {
     setFocusedIndex(-1);
   }, [domainId]);
@@ -40,7 +42,7 @@ export default function DraftsPage() {
         closeCompose();
       }
       // Optimistically remove from list immediately
-      qc.setQueryData<{ drafts: Draft[] }>(["drafts", domainId], (old) =>
+      qc.setQueryData<{ drafts: Draft[] }>(queryKeys.drafts.list(domainId), (old) =>
         old ? { drafts: old.drafts.filter((d) => d.id !== draftId) } : old
       );
       try {
@@ -49,7 +51,7 @@ export default function DraftsPage() {
         // 404 = already deleted (e.g. discarded from compose window) — ignore
       }
       // The sidebar Drafts badge comes from the label counts — refresh it.
-      qc.invalidateQueries({ queryKey: ["domains", "unreadCounts"] });
+      qc.invalidateQueries({ queryKey: queryKeys.domains.unreadCounts() });
     },
     [currentDraftId, closeCompose, qc, domainId]
   );
@@ -57,13 +59,16 @@ export default function DraftsPage() {
   const handleCancelSchedule = useCallback(
     async (draftId: string, e?: React.MouseEvent) => {
       if (e) e.stopPropagation();
+      if (cancellingRef.current.has(draftId)) return;
+      cancellingRef.current.add(draftId);
       try {
         await api.post(`/api/drafts/${draftId}/cancel-schedule`);
         toast.success("Schedule cancelled — the draft stays editable");
-        qc.invalidateQueries({ queryKey: ["drafts", domainId] });
       } catch {
         toast.error("Too late to cancel — the email already left");
-        qc.invalidateQueries({ queryKey: ["drafts", domainId] });
+      } finally {
+        cancellingRef.current.delete(draftId);
+        qc.invalidateQueries({ queryKey: queryKeys.drafts.list(domainId) });
       }
     },
     [qc, domainId]
@@ -72,28 +77,45 @@ export default function DraftsPage() {
   // Keyboard navigation for drafts
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement;
-      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) return;
-      if (e.metaKey || e.ctrlKey) return;
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        !target ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
 
       switch (e.key) {
         case "j":
+          if (drafts.length === 0) return;
           e.preventDefault();
           setFocusedIndex((prev) => Math.min(prev + 1, drafts.length - 1));
           break;
         case "k":
+          if (drafts.length === 0) return;
           e.preventDefault();
           setFocusedIndex((prev) => Math.max(prev - 1, 0));
           break;
         case "Enter":
-          e.preventDefault();
+          if (
+            target.closest?.('button, a[href], [role="button"], input, select, textarea')
+          ) {
+            return;
+          }
           if (focusedIndex >= 0 && focusedIndex < drafts.length) {
+            e.preventDefault();
             openDraft(drafts[focusedIndex]);
           }
           break;
         case "#":
-          e.preventDefault();
           if (focusedIndex >= 0 && focusedIndex < drafts.length) {
+            e.preventDefault();
             handleDelete(drafts[focusedIndex].id);
           }
           break;
@@ -127,7 +149,12 @@ export default function DraftsPage() {
                 role="button"
                 tabIndex={0}
                 onClick={() => openDraft(draft)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openDraft(draft); }}
+                onKeyDown={(e) => {
+                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                    e.preventDefault();
+                    openDraft(draft);
+                  }
+                }}
                 data-focused={i === focusedIndex || undefined}
                 className="mail-row flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-plate focus-visible:-outline-offset-2"
               >
@@ -157,6 +184,7 @@ export default function DraftsPage() {
                 </span>
                 {draft.scheduled_send_at && (
                   <button
+                    type="button"
                     onClick={(e) => handleCancelSchedule(draft.id, e)}
                     className="text-xs lowercase text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0"
                     title="Cancel the scheduled send"
@@ -165,9 +193,11 @@ export default function DraftsPage() {
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={(e) => handleDelete(draft.id, e)}
                   className="p-2 hover:bg-line text-muted-foreground hover:text-destructive shrink-0"
                   title="Delete draft"
+                  aria-label="Delete draft"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

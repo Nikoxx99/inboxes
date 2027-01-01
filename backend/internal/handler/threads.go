@@ -162,26 +162,15 @@ func (h *ThreadHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Alias visibility: non-admins can only act on threads they have access to
 	if claims.Role != "admin" && !req.SelectAll {
-		aliasAddrs, _ := h.Store.GetUserAliasAddresses(ctx, claims.UserID)
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		aliasLabels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			aliasLabels[i] = "alias:" + addr
-		}
-		var allowed []string
-		for _, tid := range req.ThreadIDs {
-			visible, _ := h.Store.CheckThreadVisibility(ctx, tid, aliasLabels)
-			if visible {
-				allowed = append(allowed, tid)
-			}
+		allowed, err := h.Store.VisibleThreadIDs(ctx, claims.OrgID, claims.UserID, req.ThreadIDs)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to resolve threads")
+			return
 		}
 		req.ThreadIDs = allowed
-		if len(req.ThreadIDs) == 0 {
-			writeJSON(w, http.StatusOK, map[string]interface{}{"message": "updated", "affected": 0})
+		if len(allowed) == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"message": "updated", "affected": 0})
 			return
 		}
 	}
@@ -218,20 +207,15 @@ func (h *ThreadHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 		}
 		affected = int64(len(req.ThreadIDs))
 
-	case "read":
-		n, err := h.Store.BulkUpdateUnread(ctx, req.ThreadIDs, claims.OrgID, 0)
-		if err != nil {
-			slog.Error("threads: bulk mark read failed", "error", err)
-			writeError(w, http.StatusInternalServerError, "failed to mark threads as read")
-			return
+	case "read", "unread":
+		count := 0
+		if req.Action == "unread" {
+			count = 1
 		}
-		affected = n
-
-	case "unread":
-		n, err := h.Store.BulkUpdateUnread(ctx, req.ThreadIDs, claims.OrgID, 1)
+		n, err := h.Store.BulkUpdateUnread(ctx, req.ThreadIDs, claims.OrgID, count)
 		if err != nil {
-			slog.Error("threads: bulk mark unread failed", "error", err)
-			writeError(w, http.StatusInternalServerError, "failed to mark threads as unread")
+			slog.Error("threads: bulk read state failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "failed to mark threads as "+req.Action)
 			return
 		}
 		affected = n
@@ -306,43 +290,25 @@ func (h *ThreadHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 		}
 		affected = int64(len(req.ThreadIDs))
 
-	case "label":
-		if req.Label == "" {
-			writeError(w, http.StatusBadRequest, "label is required for label action")
+	case "label", "unlabel", "mute", "unmute":
+		label := req.Label
+		if req.Action == "mute" || req.Action == "unmute" {
+			label = "muted"
+		} else if label == "" {
+			writeError(w, http.StatusBadRequest, "label is required for "+req.Action+" action")
 			return
-		}
-		if isReservedLabel(req.Label) {
+		} else if isReservedLabel(label) {
 			writeError(w, http.StatusBadRequest, "cannot use reserved label name")
 			return
 		}
-		if err := h.Store.BulkAddLabel(ctx, req.ThreadIDs, claims.OrgID, req.Label); err != nil {
-			slog.Error("threads: bulk add label failed", "label", req.Label, "error", err)
+		apply := h.Store.BulkAddLabel
+		if req.Action == "unlabel" || req.Action == "unmute" {
+			apply = h.Store.BulkRemoveLabel
 		}
-		affected = int64(len(req.ThreadIDs))
-
-	case "unlabel":
-		if req.Label == "" {
-			writeError(w, http.StatusBadRequest, "label is required for unlabel action")
+		if err := apply(ctx, req.ThreadIDs, claims.OrgID, label); err != nil {
+			slog.Error("threads: bulk label update failed", "action", req.Action, "error", err)
+			writeError(w, http.StatusInternalServerError, "failed to update threads")
 			return
-		}
-		if isReservedLabel(req.Label) {
-			writeError(w, http.StatusBadRequest, "cannot use reserved label name")
-			return
-		}
-		if err := h.Store.BulkRemoveLabel(ctx, req.ThreadIDs, claims.OrgID, req.Label); err != nil {
-			slog.Error("threads: bulk remove label failed", "label", req.Label, "error", err)
-		}
-		affected = int64(len(req.ThreadIDs))
-
-	case "mute":
-		if err := h.Store.BulkAddLabel(ctx, req.ThreadIDs, claims.OrgID, "muted"); err != nil {
-			slog.Error("threads: bulk mute failed", "error", err)
-		}
-		affected = int64(len(req.ThreadIDs))
-
-	case "unmute":
-		if err := h.Store.BulkRemoveLabel(ctx, req.ThreadIDs, claims.OrgID, "muted"); err != nil {
-			slog.Error("threads: bulk unmute failed", "error", err)
 		}
 		affected = int64(len(req.ThreadIDs))
 
@@ -376,10 +342,8 @@ func (h *ThreadHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 
 		if len(trashIDs) > 0 {
 			if err := h.Store.WithTx(ctx, func(tx store.Store) error {
-				for _, tid := range trashIDs {
-					if err := tx.RemoveAllLabels(ctx, tid, claims.OrgID); err != nil {
-						return err
-					}
+				if _, err := tx.Q().Exec(ctx, `DELETE FROM thread_labels WHERE thread_id=ANY($1::uuid[]) AND org_id=$2`, trashIDs, claims.OrgID); err != nil {
+					return err
 				}
 				n, err := tx.BulkSoftDelete(ctx, trashIDs, claims.OrgID)
 				if err != nil {
@@ -528,41 +492,16 @@ func (h *ThreadHandler) Move(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ThreadHandler) MarkRead(w http.ResponseWriter, r *http.Request) {
-	claims := middleware.GetCurrentUser(r.Context())
-	threadID := chi.URLParam(r, "id")
-	ctx := r.Context()
-
-	domainID, err := h.Store.GetThreadDomainID(ctx, threadID, claims.OrgID)
-	if err != nil || !h.threadVisible(ctx, claims, threadID) {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-
-	n, err := h.Store.UpdateThreadUnread(ctx, threadID, claims.OrgID, 0)
-	if err != nil || n == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-	// Mark all emails in thread as read
-	if err := h.Store.MarkAllEmailsRead(ctx, threadID, claims.OrgID); err != nil {
-		slog.Error("threads: mark emails as read failed", "thread_id", threadID, "error", err)
-	}
-
-	h.Bus.Publish(ctx, event.Event{
-		EventType: event.ThreadRead,
-		OrgID:     claims.OrgID,
-		UserID:    claims.UserID,
-		DomainID:  domainID,
-		ThreadID:  threadID,
-		Payload: map[string]interface{}{
-			"thread": h.fetchThreadSummary(ctx, threadID, claims.OrgID),
-		},
-	})
-
-	writeJSON(w, http.StatusOK, map[string]string{"message": "updated"})
+	h.setRead(w, r, true)
 }
 
 func (h *ThreadHandler) MarkUnread(w http.ResponseWriter, r *http.Request) {
+	h.setRead(w, r, false)
+}
+
+// setRead changes the thread counter and its messages together, so the list
+// and the open conversation never disagree.
+func (h *ThreadHandler) setRead(w http.ResponseWriter, r *http.Request, read bool) {
 	claims := middleware.GetCurrentUser(r.Context())
 	threadID := chi.URLParam(r, "id")
 	ctx := r.Context()
@@ -573,18 +512,27 @@ func (h *ThreadHandler) MarkUnread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	n, err := h.Store.UpdateThreadUnread(ctx, threadID, claims.OrgID, 1)
-	if err != nil || n == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
+	unread, eventType := 1, event.ThreadUnread
+	if read {
+		unread, eventType = 0, event.ThreadRead
 	}
-	// Mark latest email as unread
-	if err := h.Store.MarkLatestEmailUnread(ctx, threadID, claims.OrgID); err != nil {
-		slog.Error("threads: mark latest email as unread failed", "thread_id", threadID, "error", err)
+	err = h.Store.WithTx(ctx, func(tx store.Store) error {
+		if _, err := tx.UpdateThreadUnread(ctx, threadID, claims.OrgID, unread); err != nil {
+			return err
+		}
+		if read {
+			return tx.MarkAllEmailsRead(ctx, threadID, claims.OrgID)
+		}
+		return tx.MarkLatestEmailUnread(ctx, threadID, claims.OrgID)
+	})
+	if err != nil {
+		slog.Error("threads: update read state failed", "thread_id", threadID, "read", read, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to update thread")
+		return
 	}
 
 	h.Bus.Publish(ctx, event.Event{
-		EventType: event.ThreadUnread,
+		EventType: eventType,
 		OrgID:     claims.OrgID,
 		UserID:    claims.UserID,
 		DomainID:  domainID,
@@ -922,17 +870,6 @@ func (h *ThreadHandler) fetchThreadSummary(ctx context.Context, threadID, orgID 
 		return nil
 	}
 	return t
-}
-
-func (h *ThreadHandler) updateThread(w http.ResponseWriter, r *http.Request, query string) {
-	claims := middleware.GetCurrentUser(r.Context())
-	threadID := chi.URLParam(r, "id")
-	tag, err := h.Store.Q().Exec(r.Context(), query, threadID, claims.OrgID)
-	if err != nil || tag.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "thread not found")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"message": "updated"})
 }
 
 // LabelCounts returns sidebar counts for one domain: drafts, spam unread,

@@ -63,10 +63,12 @@ export function hasLabel(thread: { labels?: string[] }, label: string): boolean 
   return thread.labels?.includes(label) ?? false;
 }
 
-export function threadBelongsInView(thread: { labels?: string[] }, viewLabel: string): boolean {
+export function threadBelongsInView(thread: { labels?: string[]; snoozed_until?: string }, viewLabel: string): boolean {
   if (viewLabel === "trash" || viewLabel === "spam") return hasLabel(thread, viewLabel);
   if (viewLabel === "archive") return !hasLabel(thread, "inbox") && !hasLabel(thread, "trash") && !hasLabel(thread, "spam");
-  // inbox, sent, starred:
+  const snoozed = !!thread.snoozed_until && Date.parse(thread.snoozed_until) > Date.now();
+  if (viewLabel === "snoozed") return snoozed && !hasLabel(thread, "trash") && !hasLabel(thread, "spam");
+  if (viewLabel === "inbox" && snoozed) return false;
   return hasLabel(thread, viewLabel) && !hasLabel(thread, "trash") && !hasLabel(thread, "spam");
 }
 

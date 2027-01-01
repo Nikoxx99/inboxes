@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.3.0
+
+### Interface
+
+- New look: ink on black or on paper, condensed titles, a dated postmark on
+  sign-in, empty folders and errors
+- Workspace and inbox switcher with search, unread counts per workspace and
+  instant changes between inboxes
+- Settings load by tab; menus, dialogs and inline edits close with Escape and
+  every control has a label
+
+### Sessions and live updates
+
+- Sessions stay open for 400 days after the last visit, one per device
+- After a disconnection the client replays every missed event before the live
+  ones, and events that arrive out of order are no longer lost
+- A disabled member or a revoked session loses its live connection
+
+### Fixes
+
+- Scheduled mail, mail inside the undo window and retries waiting their turn
+  can no longer leave early in a batch
+- Retrying a message that is being sent answers 409 instead of sending it twice
+- Importing domains never touches a domain of another workspace
+- Folder, search and "select all" share one filter
+- The provider delivers a message again when it could not be queued
+
+### Operations
+
+- Go 1.26 or later is needed to build; images use Go 1.27 and Alpine 3.24
+- Go and frontend packages updated to versions without known vulnerabilities
+- CI runs the integration suite against PostgreSQL and Redis
+
 ## v1.2.0
 
 ### Compose and sending

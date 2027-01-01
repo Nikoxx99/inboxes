@@ -200,10 +200,10 @@ func TestUpload_BlockedContentType(t *testing.T) {
 	// Verify the blockedTypes map inside Upload covers all expected executable types.
 	// We instantiate the map the same way the handler does and check each entry.
 	blockedTypes := map[string]bool{
-		"application/x-executable":     true,
-		"application/x-msdos-program":  true,
-		"application/x-msdownload":     true,
-		"application/x-dosexec":        true,
+		"application/x-executable":                      true,
+		"application/x-msdos-program":                   true,
+		"application/x-msdownload":                      true,
+		"application/x-dosexec":                         true,
 		"application/vnd.microsoft.portable-executable": true,
 	}
 
@@ -239,7 +239,7 @@ func TestUpload_ValidFile(t *testing.T) {
 			return pgconn.NewCommandTag("INSERT 0 1"), nil
 		},
 	}
-	ms := &store.MockStore{
+	ms := &MockStore{
 		QFn: func() store.Querier { return mq },
 	}
 	h := &AttachmentHandler{Store: ms}
@@ -333,7 +333,7 @@ func TestUpload_OctetStreamFallback(t *testing.T) {
 					return pgconn.NewCommandTag("INSERT 0 1"), nil
 				},
 			}
-			ms := &store.MockStore{
+			ms := &MockStore{
 				QFn: func() store.Querier { return mq },
 			}
 			h := &AttachmentHandler{Store: ms}
@@ -362,7 +362,7 @@ func TestUpload_EmptyFile(t *testing.T) {
 	t.Parallel()
 
 	mq := &attachmentMockQuerier{}
-	ms := &store.MockStore{
+	ms := &MockStore{
 		QFn: func() store.Querier { return mq },
 	}
 	h := &AttachmentHandler{Store: ms}

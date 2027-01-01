@@ -58,30 +58,41 @@ function LoginForm() {
       : "";
 
   useEffect(() => {
+    let active = true;
     // A user with a valid session does not need the login form.
     api
       .get("/api/users/me", { noLatch: true })
-      .then(() => router.replace(next || "/d"))
+      .then(() => {
+        if (active) router.replace(next || "/d");
+      })
       .catch(() => {
         // No session — stay on the login form.
       });
+    return () => {
+      active = false;
+    };
   }, [router, next]);
 
   useEffect(() => {
+    let active = true;
     api
-      .get<{ commercial: boolean }>("/api/setup/status")
+      .get<{ commercial: boolean; registration_enabled?: boolean }>("/api/setup/status")
       .then((res) => {
-        if (!res.commercial) {
+        if (active && !(res.registration_enabled ?? res.commercial)) {
           setShowSignup(false);
         }
       })
       .catch(() => {
         // If status check fails, keep signup link visible
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
 
@@ -109,7 +120,7 @@ function LoginForm() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.message === "email_not_verified") {
-          sessionStorage.setItem("verify-email", email);
+          try { sessionStorage.setItem("verify-email", email); } catch { /* storage blocked */ }
           router.push("/verify-email");
           return;
         }
@@ -142,8 +153,15 @@ function LoginForm() {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (organizations.length > 0) {
+                  setOrganizations([]);
+                  setSelectedOrganizationId("");
+                }
+              }}
               placeholder="you@example.com"
               required
             />
@@ -163,6 +181,7 @@ function LoginForm() {
             <Input
               id="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

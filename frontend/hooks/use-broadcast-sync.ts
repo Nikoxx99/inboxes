@@ -15,12 +15,17 @@ export function useBroadcastSync() {
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
 
-    const channel = new BroadcastChannel(CHANNEL_NAME);
+    let channel: BroadcastChannel;
+    try {
+      channel = new BroadcastChannel(CHANNEL_NAME);
+    } catch {
+      return;
+    }
     channel.onmessage = (event) => {
       const keys = event.data?.keys;
       if (Array.isArray(keys)) {
         for (const key of keys) {
-          qc.invalidateQueries({ queryKey: key });
+          if (Array.isArray(key) && key.length) void qc.invalidateQueries({ queryKey: key });
         }
       }
     };
@@ -32,11 +37,13 @@ export function useBroadcastSync() {
 /** Post invalidation keys to other tabs */
 export function postInvalidation(keys: readonly (readonly unknown[])[]) {
   if (typeof BroadcastChannel === "undefined") return;
+  let channel: BroadcastChannel | undefined;
   try {
-    const channel = new BroadcastChannel(CHANNEL_NAME);
+    channel = new BroadcastChannel(CHANNEL_NAME);
     channel.postMessage({ keys });
-    channel.close();
   } catch {
-    // BroadcastChannel not supported
+    // Storage policies can disable communication across tabs.
+  } finally {
+    channel?.close();
   }
 }

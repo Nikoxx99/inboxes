@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // labelsSubquery is a SQL fragment that aggregates labels for a thread.
@@ -16,7 +18,7 @@ func (s *PgStore) GetUserAliasAddresses(ctx context.Context, userID string) ([]s
 	rows, err := s.q.Query(ctx,
 		`SELECT a.address FROM aliases a
 		 JOIN alias_users au ON au.alias_id = a.id
-		 WHERE au.user_id = $1`, userID)
+		 WHERE au.user_id = $1 AND a.deleted_at IS NULL`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -50,156 +52,89 @@ func (s *PgStore) BatchFetchLabels(ctx context.Context, threadIDs []string) (map
 	return labelMap, rows.Err()
 }
 
-func (s *PgStore) ListThreads(ctx context.Context, orgID, label, domainID string, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
-	offset := (page - 1) * limit
+func aliasLabels(addresses []string) []string {
+	labels := make([]string, len(addresses))
+	for i, addr := range addresses {
+		labels[i] = "alias:" + addr
+	}
+	return labels
+}
 
-	var countQuery, query string
-	var args []interface{}
-	argIdx := 1
-
+// An empty label searches all mail. Folder lists and select-all pass an explicit label.
+func threadFilter(orgID, label, domainID, role string, aliasAddrs []string) (string, []any) {
+	args := []any{orgID}
+	base := ` FROM threads t WHERE t.org_id=$1 AND t.deleted_at IS NULL`
+	const visible = ` AND NOT EXISTS (SELECT 1 FROM thread_labels x WHERE x.thread_id=t.id AND x.label IN ('trash','spam'))`
 	switch label {
-	case "archive":
-		countQuery = `SELECT COUNT(*) FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label = 'inbox')
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex2 WHERE tex2.thread_id = t.id AND tex2.label IN ('trash','spam'))`
-		query = `SELECT t.id, t.org_id, t.user_id, t.domain_id, t.subject, t.participant_emails,
-			t.last_message_at, t.message_count, t.unread_count, t.snippet, t.last_sender, t.original_to, t.created_at,
-			t.trash_expires_at, t.snoozed_until
-			FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label = 'inbox')
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex2 WHERE tex2.thread_id = t.id AND tex2.label IN ('trash','spam'))`
-		args = append(args, orgID)
-		argIdx = 2
-
-	case "trash", "spam":
-		countQuery = `SELECT COUNT(*) FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL`
-		query = `SELECT t.id, t.org_id, t.user_id, t.domain_id, t.subject, t.participant_emails,
-			t.last_message_at, t.message_count, t.unread_count, t.snippet, t.last_sender, t.original_to, t.created_at,
-			t.trash_expires_at, t.snoozed_until
-			FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL`
-		args = append(args, orgID, label)
-		argIdx = 3
-
-	case "snoozed":
-		// Virtual view: threads with an active snooze. Not backed by a
-		// thread_labels row.
-		countQuery = `SELECT COUNT(*) FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND t.snoozed_until IS NOT NULL AND t.snoozed_until > now()
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		query = `SELECT t.id, t.org_id, t.user_id, t.domain_id, t.subject, t.participant_emails,
-			t.last_message_at, t.message_count, t.unread_count, t.snippet, t.last_sender, t.original_to, t.created_at,
-			t.trash_expires_at, t.snoozed_until
-			FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND t.snoozed_until IS NOT NULL AND t.snoozed_until > now()
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		args = append(args, orgID)
-		argIdx = 2
-
+	case "":
 	case "failed":
-		// Virtual view: threads with at least one failed or bounced outbound
-		// email. Not backed by a thread_labels row.
-		countQuery = `SELECT COUNT(*) FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM emails fe WHERE fe.thread_id = t.id
-				AND fe.direction = 'outbound' AND fe.status IN ('failed', 'bounced')
-				AND fe.dismissed_at IS NULL)`
-		query = `SELECT t.id, t.org_id, t.user_id, t.domain_id, t.subject, t.participant_emails,
-			t.last_message_at, t.message_count, t.unread_count, t.snippet, t.last_sender, t.original_to, t.created_at,
-			t.trash_expires_at, t.snoozed_until
-			FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM emails fe WHERE fe.thread_id = t.id
-				AND fe.direction = 'outbound' AND fe.status IN ('failed', 'bounced')
-				AND fe.dismissed_at IS NULL)`
-		args = append(args, orgID)
-		argIdx = 2
-
+		base += ` AND EXISTS (SELECT 1 FROM emails fe WHERE fe.thread_id=t.id AND fe.org_id=t.org_id
+		 AND fe.direction='outbound' AND fe.status IN ('failed','bounced') AND fe.dismissed_at IS NULL)`
+	case "snoozed":
+		base += ` AND t.snoozed_until > now()` + visible
+	case "archive":
+		base += ` AND NOT EXISTS (SELECT 1 FROM thread_labels x WHERE x.thread_id=t.id AND x.label='inbox')` + visible
 	default:
-		countQuery = `SELECT COUNT(*) FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		query = `SELECT t.id, t.org_id, t.user_id, t.domain_id, t.subject, t.participant_emails,
-			t.last_message_at, t.message_count, t.unread_count, t.snippet, t.last_sender, t.original_to, t.created_at,
-			t.trash_expires_at, t.snoozed_until
-			FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		args = append(args, orgID, label)
-		argIdx = 3
+		args = append(args, label)
+		base += ` AND EXISTS (SELECT 1 FROM thread_labels tl WHERE tl.thread_id=t.id AND tl.org_id=$1 AND tl.label=$2)`
+		if label != "trash" && label != "spam" {
+			base += visible
+		}
+		if label == "inbox" {
+			base += ` AND (t.snoozed_until IS NULL OR t.snoozed_until<=now())`
+		}
 	}
-
-	// An active snooze hides a thread from the inbox until it wakes.
-	if label == "inbox" {
-		snoozeFilter := " AND (t.snoozed_until IS NULL OR t.snoozed_until <= now())"
-		countQuery += snoozeFilter
-		query += snoozeFilter
-	}
-
 	if domainID != "" {
-		domainFilter := " AND t.domain_id = $" + strconv.Itoa(argIdx)
-		countQuery += domainFilter
-		query += domainFilter
 		args = append(args, domainID)
-		argIdx++
+		base += " AND t.domain_id=$" + strconv.Itoa(len(args))
 	}
-
-	// Alias visibility: non-admins only see threads related to their aliases
 	if role != "admin" {
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		labels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			labels[i] = "alias:" + addr
-		}
-		vis := ` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id = t.id AND al.label = ANY($` + strconv.Itoa(argIdx) + `::text[]))`
-		countQuery += vis
-		query += vis
-		args = append(args, labels)
-		argIdx++
+		args = append(args, aliasLabels(aliasAddrs))
+		base += ` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id=t.id AND al.org_id=$1 AND al.label=ANY($` + strconv.Itoa(len(args)) + `::text[]))`
 	}
+	return base, args
+}
 
-	// Count total
+func (s *PgStore) ListThreads(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string, page, limit int) ([]map[string]any, int, error) {
+	base, args := threadFilter(orgID, label, domainID, role, aliasAddrs)
+	return s.threadPage(ctx, base, args, page, limit, true)
+}
+
+func (s *PgStore) threadPage(ctx context.Context, base string, args []any, page, limit int, withDates bool) ([]map[string]any, int, error) {
 	var total int
-	warnIfErr(s.q.QueryRow(ctx, countQuery, args...).Scan(&total), "threads: count query failed")
-
-	// Add ORDER BY + pagination
-	query += " ORDER BY t.last_message_at DESC LIMIT $" + strconv.Itoa(argIdx) + " OFFSET $" + strconv.Itoa(argIdx+1)
-	args = append(args, limit, offset)
-
+	if err := s.q.QueryRow(ctx, "SELECT COUNT(*)"+base, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if limit <= 0 || page < 1 || total == 0 || page-1 > (total-1)/limit {
+		return []map[string]any{}, total, nil
+	}
+	query := `SELECT t.id,t.domain_id,t.subject,t.participant_emails,t.last_message_at,t.message_count,
+		 t.unread_count,t.snippet,t.last_sender,t.original_to,t.created_at,t.trash_expires_at,t.snoozed_until,
+		 ` + labelsSubquery + base + ` ORDER BY t.last_message_at DESC,t.id DESC LIMIT $` + strconv.Itoa(len(args)+1) + " OFFSET $" + strconv.Itoa(len(args)+2)
+	args = append(args, limit, (page-1)*limit)
 	rows, err := s.q.Query(ctx, query, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("threads: query failed: %w", err)
+		return nil, 0, err
 	}
 	defer rows.Close()
-
-	var threads []map[string]any
-	var threadIDs []string
+	threads := make([]map[string]any, 0, limit)
 	for rows.Next() {
-		var id, oID, userID, dID, subject, snippet, lastSender string
+		var id, dID, subject, snippet, lastSender string
+		var labels []string
 		var originalTo *string
 		var trashExpiresAt, snoozedUntil *time.Time
 		var participants json.RawMessage
 		var lastMessageAt, createdAt time.Time
 		var messageCount, unreadCount int
 
-		err := rows.Scan(&id, &oID, &userID, &dID, &subject, &participants,
-			&lastMessageAt, &messageCount, &unreadCount, &snippet, &lastSender, &originalTo, &createdAt, &trashExpiresAt, &snoozedUntil)
+		err := rows.Scan(&id, &dID, &subject, &participants,
+			&lastMessageAt, &messageCount, &unreadCount, &snippet, &lastSender, &originalTo, &createdAt, &trashExpiresAt, &snoozedUntil, &labels)
 		if err != nil {
-			continue
+			return nil, 0, err
 		}
 		t := map[string]any{
 			"id":                 id,
+			"labels":             labels,
 			"domain_id":          dID,
 			"subject":            subject,
 			"participant_emails": participants,
@@ -213,33 +148,15 @@ func (s *PgStore) ListThreads(ctx context.Context, orgID, label, domainID string
 		if originalTo != nil {
 			t["original_to"] = *originalTo
 		}
-		if trashExpiresAt != nil {
+		if withDates && trashExpiresAt != nil {
 			t["trash_expires_at"] = *trashExpiresAt
 		}
-		if snoozedUntil != nil {
+		if withDates && snoozedUntil != nil {
 			t["snoozed_until"] = *snoozedUntil
 		}
 		threads = append(threads, t)
-		threadIDs = append(threadIDs, id)
 	}
-	if threads == nil {
-		threads = []map[string]any{}
-	}
-
-	// Batch-fetch labels for all threads in one query
-	if len(threadIDs) > 0 {
-		labelMap, _ := s.BatchFetchLabels(ctx, threadIDs)
-		for _, t := range threads {
-			tid := t["id"].(string)
-			if lbls, ok := labelMap[tid]; ok {
-				t["labels"] = lbls
-			} else {
-				t["labels"] = []string{}
-			}
-		}
-	}
-
-	return threads, total, nil
+	return threads, total, rows.Err()
 }
 
 func (s *PgStore) GetThread(ctx context.Context, threadID, orgID string) (map[string]any, error) {
@@ -309,9 +226,11 @@ func (s *PgStore) GetThreadEmails(ctx context.Context, threadID, orgID string) (
 		var attachmentIDs json.RawMessage
 		var eCreatedAt time.Time
 
-		emailRows.Scan(&eID, &dir, &from, &eTo, &eCC, &eBCC, &eReplyTo, &eSubject,
+		if err := emailRows.Scan(&eID, &dir, &from, &eTo, &eCC, &eBCC, &eReplyTo, &eSubject,
 			&bodyHTML, &bodyPlain, &eStatus, &attachments, &messageID, &inReplyTo, &refsHeader,
-			&deliveredViaAlias, &sentAsAlias, &isRead, &dismissedAt, &attachmentIDs, &eCreatedAt)
+			&deliveredViaAlias, &sentAsAlias, &isRead, &dismissedAt, &attachmentIDs, &eCreatedAt); err != nil {
+			return nil, err
+		}
 
 		email := map[string]any{
 			"id":                 eID,
@@ -359,7 +278,21 @@ func (s *PgStore) GetThreadEmails(ctx context.Context, threadID, orgID string) (
 	if emails == nil {
 		emails = []map[string]any{}
 	}
-	return emails, nil
+	return emails, emailRows.Err()
+}
+
+func (s *PgStore) VisibleThreadIDs(ctx context.Context, orgID, userID string, threadIDs []string) ([]string, error) {
+	rows, err := s.q.Query(ctx, `SELECT t.id FROM threads t
+		 WHERE t.org_id=$1 AND t.id=ANY($3::uuid[]) AND t.deleted_at IS NULL AND EXISTS (
+		 SELECT 1 FROM aliases a
+		 JOIN alias_users au ON au.alias_id=a.id
+		 JOIN thread_labels l ON l.label='alias:'||a.address AND l.org_id=t.org_id AND l.thread_id=t.id
+		 WHERE a.org_id=$1 AND a.deleted_at IS NULL AND au.user_id=$2
+		 )`, orgID, userID, threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (s *PgStore) CheckThreadVisibility(ctx context.Context, threadID string, aliasLabels []string) (bool, error) {
@@ -467,13 +400,20 @@ func (s *PgStore) SetTrashExpiry(ctx context.Context, threadIDs []string, orgID 
 }
 
 func (s *PgStore) BulkUpdateUnread(ctx context.Context, threadIDs []string, orgID string, unreadCount int) (int64, error) {
-	tag, err := s.q.Exec(ctx,
-		"UPDATE threads SET unread_count = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND org_id = $2",
-		threadIDs, orgID, unreadCount)
-	if err != nil {
-		return 0, err
-	}
-	return tag.RowsAffected(), nil
+	tag, err := s.q.Exec(ctx, `WITH targets AS (
+		 SELECT t.id, CASE WHEN $3::int = 1 THEN (
+		   SELECT e.id FROM emails e WHERE e.thread_id=t.id AND e.org_id=$2
+		   ORDER BY e.created_at DESC, e.id DESC LIMIT 1
+		 ) END AS latest
+		 FROM threads t WHERE t.id=ANY($1::uuid[]) AND t.org_id=$2 AND t.deleted_at IS NULL
+		 FOR UPDATE
+		 ), marked AS (
+		 UPDATE emails e SET is_read = (e.id IS DISTINCT FROM t.latest)
+		 FROM targets t WHERE e.thread_id=t.id AND e.org_id=$2
+		 AND e.is_read <> (e.id IS DISTINCT FROM t.latest)
+		 )
+		 UPDATE threads t SET unread_count=$3, updated_at=now() FROM targets WHERE t.id=targets.id`, threadIDs, orgID, unreadCount)
+	return tag.RowsAffected(), err
 }
 
 func (s *PgStore) FilterTrashThreadIDs(ctx context.Context, threadIDs []string, orgID string) ([]string, error) {
@@ -509,72 +449,8 @@ func (s *PgStore) BulkSoftDelete(ctx context.Context, threadIDs []string, orgID 
 }
 
 func (s *PgStore) ResolveFilteredThreadIDs(ctx context.Context, orgID, label, domainID, role string, aliasAddrs []string) ([]string, error) {
-	var query string
-	var args []interface{}
-	argIdx := 1
-
-	switch label {
-	case "archive":
-		query = `SELECT t.id FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label = 'inbox')
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex2 WHERE tex2.thread_id = t.id AND tex2.label IN ('trash','spam'))`
-		args = append(args, orgID)
-		argIdx = 2
-	case "trash", "spam":
-		query = `SELECT t.id FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL`
-		args = append(args, orgID, label)
-		argIdx = 3
-	case "snoozed":
-		query = `SELECT t.id FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND t.snoozed_until IS NOT NULL AND t.snoozed_until > now()
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		args = append(args, orgID)
-		argIdx = 2
-	case "failed":
-		query = `SELECT t.id FROM threads t
-			WHERE t.org_id = $1 AND t.deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM emails fe WHERE fe.thread_id = t.id
-				AND fe.direction = 'outbound' AND fe.status IN ('failed', 'bounced')
-				AND fe.dismissed_at IS NULL)`
-		args = append(args, orgID)
-		argIdx = 2
-	default:
-		query = `SELECT t.id FROM threads t
-			JOIN thread_labels tl ON tl.thread_id = t.id
-			WHERE tl.org_id = $1 AND tl.label = $2 AND t.deleted_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM thread_labels tex WHERE tex.thread_id = t.id AND tex.label IN ('trash','spam'))`
-		args = append(args, orgID, label)
-		argIdx = 3
-	}
-
-	if label == "inbox" {
-		query += " AND (t.snoozed_until IS NULL OR t.snoozed_until <= now())"
-	}
-
-	if domainID != "" {
-		query += " AND t.domain_id = $" + strconv.Itoa(argIdx)
-		args = append(args, domainID)
-		argIdx++
-	}
-
-	if role != "admin" {
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		labels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			labels[i] = "alias:" + addr
-		}
-		query += ` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id = t.id AND al.label = ANY($` + strconv.Itoa(argIdx) + `::text[]))`
-		args = append(args, labels)
-	}
-
-	query += " LIMIT 10001"
-
+	base, args := threadFilter(orgID, label, domainID, role, aliasAddrs)
+	query := "SELECT t.id" + base + " LIMIT 10001"
 	rows, err := s.q.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -585,14 +461,14 @@ func (s *PgStore) ResolveFilteredThreadIDs(ctx context.Context, orgID, label, do
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			continue
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
 	if len(ids) > 10000 {
 		return nil, fmt.Errorf("too many threads selected; please narrow your filter")
 	}
-	return ids, nil
+	return ids, rows.Err()
 }
 
 func (s *PgStore) CreateThread(ctx context.Context, orgID, userID, domainID, subject string, participantsJSON []byte, snippet, lastSender string) (string, error) {
@@ -697,13 +573,7 @@ func (s *PgStore) GetLabelCounts(ctx context.Context, orgID, domainID, userID, r
 	aliasFilter := ""
 	baseArgs := []interface{}{orgID, domainID}
 	if role != "admin" {
-		if aliasAddrs == nil {
-			aliasAddrs = []string{}
-		}
-		labels := make([]string, len(aliasAddrs))
-		for i, addr := range aliasAddrs {
-			labels[i] = "alias:" + addr
-		}
+		labels := aliasLabels(aliasAddrs)
 		aliasFilter = ` AND EXISTS (SELECT 1 FROM thread_labels al WHERE al.thread_id = t.id AND al.label = ANY($3::text[]))`
 		baseArgs = append(baseArgs, labels)
 	}
@@ -767,5 +637,5 @@ func (s *PgStore) GetLabelCounts(ctx context.Context, orgID, domainID, userID, r
 		}
 	}
 	result["labels"] = customCounts
-	return result, nil
+	return result, rows.Err()
 }

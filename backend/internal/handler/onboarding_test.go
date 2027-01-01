@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inboxes/backend/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/inboxes/backend/internal/store"
 )
 
 // mockQuerier implements store.Querier for testing Q().Exec() calls.
@@ -38,7 +38,7 @@ func TestOnboardingStatus_NoAPIKey(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			HasAPIKeyFn: func(ctx context.Context, orgID string) (bool, error) {
 				return false, nil
 			},
@@ -68,7 +68,7 @@ func TestOnboardingStatus_NoDomains(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			HasAPIKeyFn: func(ctx context.Context, orgID string) (bool, error) {
 				return true, nil
 			},
@@ -101,7 +101,7 @@ func TestOnboardingStatus_ActiveSync(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			HasAPIKeyFn: func(ctx context.Context, orgID string) (bool, error) {
 				return true, nil
 			},
@@ -140,7 +140,7 @@ func TestOnboardingStatus_Complete(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			HasAPIKeyFn: func(ctx context.Context, orgID string) (bool, error) {
 				return true, nil
 			},
@@ -180,7 +180,7 @@ func TestOnboardingConnect_MissingAPIKey(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 
 	body := `{"api_key":""}`
@@ -205,9 +205,9 @@ func TestOnboardingSelectDomains_Success(t *testing.T) {
 
 	selectCalled := false
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					SelectDomainsFn: func(ctx context.Context, orgID string, domainIDs []string) error {
 						selectCalled = true
 						if len(domainIDs) != 2 {
@@ -241,7 +241,7 @@ func TestOnboardingStatus_SyncInProgress(t *testing.T) {
 	t.Parallel()
 
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			HasAPIKeyFn: func(ctx context.Context, orgID string) (bool, error) {
 				return true, nil
 			},
@@ -281,9 +281,9 @@ func TestOnboardingSetupAddresses_Individual(t *testing.T) {
 
 	setupCalled := 0
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					SetupAddressFn: func(ctx context.Context, orgID, userID, address, addrType, name string) error {
 						setupCalled++
 						if addrType != "individual" {
@@ -318,9 +318,9 @@ func TestOnboardingSetupAddresses_Skip(t *testing.T) {
 
 	var capturedType string
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					SetupAddressFn: func(ctx context.Context, orgID, userID, address, addrType, name string) error {
 						capturedType = addrType
 						return nil
@@ -352,9 +352,9 @@ func TestOnboardingSetupAddresses_DuplicateIdempotent(t *testing.T) {
 
 	setupCalls := 0
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			WithTxFn: func(ctx context.Context, fn func(store.Store) error) error {
-				return fn(&store.MockStore{
+				return fn(&MockStore{
 					SetupAddressFn: func(ctx context.Context, orgID, userID, address, addrType, name string) error {
 						setupCalls++
 						return nil // ON CONFLICT DO NOTHING — no error on duplicate
@@ -409,7 +409,7 @@ func TestSetupWebhook_LocalhostEnablesAutoPoll(t *testing.T) {
 	}
 
 	h := &OnboardingHandler{
-		Store:     &store.MockStore{QFn: func() store.Querier { return mq }},
+		Store:     &MockStore{QFn: func() store.Querier { return mq }},
 		PublicURL: "http://localhost:8080",
 	}
 
@@ -454,7 +454,7 @@ func TestSetupWebhook_127001EnablesAutoPoll(t *testing.T) {
 	}
 
 	h := &OnboardingHandler{
-		Store:     &store.MockStore{QFn: func() store.Querier { return mq }},
+		Store:     &MockStore{QFn: func() store.Querier { return mq }},
 		PublicURL: "http://127.0.0.1:8080",
 	}
 
@@ -479,7 +479,7 @@ func TestOnboardingComplete_Success(t *testing.T) {
 
 	completeCalled := false
 	h := &OnboardingHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			CompleteOnboardingFn: func(ctx context.Context, orgID string) error {
 				completeCalled = true
 				return nil

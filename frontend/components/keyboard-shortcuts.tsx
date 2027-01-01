@@ -1,23 +1,53 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useDomains } from "@/contexts/domain-context";
-import { useThreadList } from "@/contexts/thread-list-context";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
+import {
+  getThreadListShortcutController,
+  setThreadListShortcutController,
+  type ThreadListShortcutController,
+} from "@/components/thread-list-shortcut-controller";
+
+export { setThreadListShortcutController };
+export type { ThreadListShortcutController };
 
 interface KeyboardShortcutsProps {
   onCompose: () => void;
 }
 
+function isEditableTarget(target: HTMLElement | null): boolean {
+  if (!target) return false;
+  // A row checkbox keeps the focus after a click, and nobody types in it.
+  if (target instanceof HTMLInputElement) return target.type !== "checkbox";
+  return (
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+function isInteractiveTarget(target: HTMLElement | null): boolean {
+  if (!target) return false;
+  return Boolean(
+    target.closest?.(
+      'button, a[href], [role="button"], [role="option"], [role="tab"], input, select, textarea'
+    )
+  );
+}
+
+function hasOpenModal(): boolean {
+  return Boolean(
+    document.querySelector('[role="dialog"], [role="alertdialog"]')
+  );
+}
+
 export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
   const router = useRouter();
-  const pathname = usePathname();
   const { orgId, domains, activeDomain, workspaces, openInbox } = useDomains();
-  const threadList = useThreadList();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  // Listen for custom event from sidebar button
   useEffect(() => {
     function handleOpen() { setShortcutsOpen(true); }
     window.addEventListener("open-shortcuts-dialog", handleOpen);
@@ -26,15 +56,12 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      // Ignore if user is typing in an input
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable
-      ) {
-        return;
-      }
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (isEditableTarget(target)) return;
+
+      // Do not fire background mail shortcuts while a modal dialog is open.
+      if (hasOpenModal()) return;
 
       const isMeta = e.metaKey || e.ctrlKey;
 
@@ -55,7 +82,7 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
       // Cmd+1-9 — switch domains
       if (isMeta && e.key >= "1" && e.key <= "9") {
         e.preventDefault();
-        const idx = parseInt(e.key) - 1;
+        const idx = parseInt(e.key, 10) - 1;
         if (idx < domains.length) {
           openInbox(orgId, domains[idx].id);
         }
@@ -71,7 +98,13 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         e.preventDefault();
         const current = inboxes.findIndex((inbox) => inbox.id === activeDomain?.id);
         const step = e.key === "ArrowDown" ? 1 : -1;
-        const next = inboxes[(current + step + inboxes.length) % inboxes.length];
+        const nextIndex =
+          current === -1
+            ? step > 0
+              ? 0
+              : inboxes.length - 1
+            : (current + step + inboxes.length) % inboxes.length;
+        const next = inboxes[nextIndex];
         openInbox(next.workspaceId, next.id);
         return;
       }
@@ -90,8 +123,10 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
         return;
       }
 
-      // Thread-list shortcuts (no modifier, only when context is available)
-      if (!isMeta && threadList && activeDomain) {
+      const threadList = getThreadListShortcutController();
+
+      // Thread-list shortcuts (no modifier, only when a list is active)
+      if (!isMeta && !e.altKey && threadList && activeDomain) {
         const {
           threads,
           selectedIds,
@@ -108,32 +143,43 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
 
         switch (e.key) {
           case "j": {
-            // Move focus down
+            if (threads.length === 0) return;
             e.preventDefault();
             const next = Math.min(focusedIndex + 1, threads.length - 1);
             setFocusedIndex(next);
             return;
           }
           case "k": {
-            // Move focus up
+            if (threads.length === 0) return;
             e.preventDefault();
             const prev = Math.max(focusedIndex - 1, 0);
             setFocusedIndex(prev);
             return;
           }
           case "x": {
-            // Toggle select on focused
-            e.preventDefault();
             if (focusedIndex >= 0 && focusedIndex < threads.length) {
+              e.preventDefault();
               toggleSelect(threads[focusedIndex].id);
             }
             return;
           }
-          case "Enter":
-          case "o": {
-            // Open focused thread (split-pane if available, else navigate)
-            e.preventDefault();
+          case "Enter": {
+            // Let buttons, links, and other controls handle their own Enter.
+            if (isInteractiveTarget(target)) return;
             if (focusedIndex >= 0 && focusedIndex < threads.length) {
+              e.preventDefault();
+              const tid = threads[focusedIndex].id;
+              if (threadList.onThreadClick) {
+                threadList.onThreadClick(tid);
+              } else {
+                router.push(`/d/${domainId}/${label}/${tid}`);
+              }
+            }
+            return;
+          }
+          case "o": {
+            if (focusedIndex >= 0 && focusedIndex < threads.length) {
+              e.preventDefault();
               const tid = threads[focusedIndex].id;
               if (threadList.onThreadClick) {
                 threadList.onThreadClick(tid);
@@ -144,7 +190,6 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "e": {
-            // Archive selected or focused
             e.preventDefault();
             if (selectedIds.size > 0) {
               handleBulkAction("archive");
@@ -154,7 +199,6 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "#": {
-            // Trash selected or focused
             e.preventDefault();
             if (selectedIds.size > 0) {
               handleBulkAction("trash");
@@ -164,7 +208,6 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "s": {
-            // Star focused
             e.preventDefault();
             if (focusedIndex >= 0 && focusedIndex < threads.length) {
               handleStar(threads[focusedIndex].id);
@@ -172,7 +215,6 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "m": {
-            // Mute/unmute focused or selected
             e.preventDefault();
             if (selectedIds.size > 0) {
               const selectedThreads = threads.filter((t) => selectedIds.has(t.id));
@@ -184,19 +226,16 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "v": {
-            // Move to — dispatch custom event to open move dialog in toolbar
             e.preventDefault();
             window.dispatchEvent(new CustomEvent("open-move-dialog"));
             return;
           }
           case "r": {
-            // Refresh
             e.preventDefault();
             handleRefresh();
             return;
           }
           case "I": {
-            // Shift+I — mark read
             if (e.shiftKey) {
               e.preventDefault();
               if (selectedIds.size > 0) {
@@ -208,7 +247,6 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
             return;
           }
           case "U": {
-            // Shift+U — mark unread
             if (e.shiftKey) {
               e.preventDefault();
               if (selectedIds.size > 0) {
@@ -225,7 +263,9 @@ export function KeyboardShortcuts({ onCompose }: KeyboardShortcutsProps) {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [router, pathname, orgId, domains, activeDomain, workspaces, openInbox, onCompose, threadList]);
+  }, [router, orgId, domains, activeDomain, workspaces, openInbox, onCompose]);
 
-  return <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />;
+  return shortcutsOpen ? (
+    <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+  ) : null;
 }

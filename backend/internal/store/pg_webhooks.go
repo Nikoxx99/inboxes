@@ -35,12 +35,6 @@ func (s *PgStore) CheckWebhookDedup(ctx context.Context, orgID, resendEmailID, e
 	return exists, err
 }
 
-func (s *PgStore) InsertWebhookDedup(ctx context.Context, orgID, resendEmailID, eventType string) error {
-	// This is handled by the idempotent INSERT in email_jobs with ON CONFLICT
-	// The handler uses this as a check — the actual dedup is via the unique index on resend_email_id
-	return nil
-}
-
 // UpdateEmailStatus sets a new status and reports affected rows. The
 // IS DISTINCT FROM guard makes a replayed webhook a no-op: zero rows means
 // "no such email" or "status unchanged" — callers must tell the two apart

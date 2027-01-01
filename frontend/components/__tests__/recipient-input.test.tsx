@@ -184,4 +184,43 @@ describe("RecipientInput", () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Invalid email"));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("commits typed email on blur without stealing focus back", () => {
+    vi.useFakeTimers();
+    render(
+      <div>
+        <RecipientInput value={[]} onChange={onChange} ariaLabel="To" />
+        <input aria-label="Subject" />
+      </div>
+    );
+    const toInput = screen.getByLabelText("To");
+    const subjectInput = screen.getByLabelText("Subject");
+
+    toInput.focus();
+    fireEvent.change(toInput, { target: { value: "blur@test.com" } });
+    subjectInput.focus();
+    fireEvent.blur(toInput);
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(onChange).toHaveBeenCalledWith(["blur@test.com"]);
+    expect(document.activeElement).toBe(subjectInput);
+    vi.useRealTimers();
+  });
+
+  it("assigns distinct listbox IDs when multiple RecipientInputs mount together", () => {
+    render(
+      <div>
+        <RecipientInput value={[]} onChange={onChange} ariaLabel="To" />
+        <RecipientInput value={[]} onChange={onChange} ariaLabel="Cc" />
+      </div>
+    );
+    const toControls = screen.getByLabelText("To").getAttribute("aria-controls");
+    const ccControls = screen.getByLabelText("Cc").getAttribute("aria-controls");
+    expect(toControls).toBeTruthy();
+    expect(ccControls).toBeTruthy();
+    expect(toControls).not.toBe(ccControls);
+  });
 });

@@ -145,3 +145,17 @@ describe("sanitizeEmailHtml", () => {
     expect(hasBlockedImages).toBe(true);
   });
 });
+
+it("leaves other DOMPurify consumers' hooks installed", () => {
+  const hook = () => { calls++; };
+  let calls = 0;
+  DOMPurify.addHook("afterSanitizeAttributes", hook);
+  try {
+    sanitizeEmailHtml("<p>mail</p>", false);
+    calls = 0;
+    DOMPurify.sanitize("<p>editor</p>");
+    expect(calls).toBeGreaterThan(0);
+  } finally {
+    DOMPurify.removeHook("afterSanitizeAttributes", hook);
+  }
+});

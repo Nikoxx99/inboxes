@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { render } from "@testing-library/react";
+import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { WSSync } from "../use-ws-sync";
 import type { WSMessage, Thread, ThreadListResponse, UnreadCounts } from "@/lib/types";
 
 // ── Mocks ──
@@ -20,56 +23,13 @@ vi.mock("@/contexts/notification-context", () => ({
   }),
 }));
 
-// Track QueryClient method calls
-const setQueriesDataCalls: Array<{ queryKey: unknown; updater: unknown }> = [];
-const setQueryDataCalls: Array<{ queryKey: unknown; updater: unknown }> = [];
-const invalidateQueriesCalls: Array<{ queryKey?: unknown; predicate?: unknown }> = [];
-const queryCache: Array<{ queryKey: unknown[]; state: { data: unknown } }> = [];
+const client = new QueryClient();
+const writes = vi.spyOn(client, "setQueryData");
+const invalidations = vi.spyOn(client, "invalidateQueries");
 
-vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({
-    setQueriesData: (filter: { queryKey: unknown }, updater: unknown) => {
-      setQueriesDataCalls.push({ queryKey: filter.queryKey, updater });
-      // Apply updater to matching cache entries
-      for (const entry of queryCache) {
-        const key = entry.queryKey;
-        const filterKey = filter.queryKey as unknown[];
-        if (filterKey.every((k, i) => key[i] === k)) {
-          const fn = updater as (old: unknown) => unknown;
-          const newData = fn(entry.state.data);
-          if (newData !== undefined) entry.state.data = newData;
-        }
-      }
-    },
-    setQueryData: (queryKey: unknown, updater: unknown) => {
-      setQueryDataCalls.push({ queryKey, updater });
-      // Apply updater to matching cache entries
-      for (const entry of queryCache) {
-        const key = entry.queryKey;
-        const filterKey = queryKey as unknown[];
-        if (
-          filterKey.length === key.length &&
-          filterKey.every((k, i) => key[i] === k)
-        ) {
-          const fn = updater as (old: unknown) => unknown;
-          const newData = fn(entry.state.data);
-          if (newData !== undefined) entry.state.data = newData;
-        }
-      }
-    },
-    invalidateQueries: (opts: { queryKey?: unknown; predicate?: unknown }) => {
-      invalidateQueriesCalls.push(opts);
-    },
-    getQueryCache: () => ({
-      findAll: ({ queryKey }: { queryKey: unknown }) => {
-        const filterKey = queryKey as unknown[];
-        return queryCache.filter((entry) =>
-          filterKey.every((k, i) => entry.queryKey[i] === k)
-        );
-      },
-    }),
-  }),
-}));
+function expectListWrite() {
+  expect(writes.mock.calls.some(([key]) => key[0] === "threads" && key[1] === "list")).toBe(true);
+}
 
 vi.mock("sonner", () => ({
   toast: {
@@ -110,37 +70,22 @@ function seedCache(
   queryKey: unknown[],
   data: ThreadListResponse | UnreadCounts | Thread
 ) {
-  queryCache.push({ queryKey, state: { data } });
+  client.setQueryData(queryKey, data);
 }
 
-function getCacheData<T>(queryKey: unknown[]): T | undefined {
-  const entry = queryCache.find((e) =>
-    (queryKey as unknown[]).every((k, i) => e.queryKey[i] === k)
-  );
-  return entry?.state.data as T | undefined;
+function getCacheData<T>(queryKey: unknown[]) {
+  return client.getQueryData<T>(queryKey);
 }
-
-// ── Setup ──
 
 beforeEach(() => {
+  client.clear();
   vi.clearAllMocks();
   subscribedHandler = null;
-  mockSetLastEventId.mockClear();
-  setQueriesDataCalls.length = 0;
-  setQueryDataCalls.length = 0;
-  invalidateQueriesCalls.length = 0;
-  queryCache.length = 0;
 });
 
-// Lazy import so mocks are in place
-async function mountWSSync() {
-  const mod = await import("@/hooks/use-ws-sync");
-  // WSSync is a component that returns null
-  // We can use renderHook to trigger useEffect
-  // But WSSync is a function component, not a hook. We'll call it via render.
-  const { render } = await import("@testing-library/react");
-  const React = await import("react");
-  render(React.createElement(mod.WSSync));
+function mountWSSync() {
+  writes.mockClear();
+  render(createElement(QueryClientProvider, {client}, createElement(WSSync)));
 }
 
 describe("WSSync event handling", () => {
@@ -163,8 +108,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    // setQueriesData should have been called for thread lists
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads).toHaveLength(1);
     expect(listData?.threads[0].id).toBe("t1");
@@ -223,7 +167,7 @@ describe("WSSync event handling", () => {
     });
 
     // Should fall back to invalidation
-    expect(invalidateQueriesCalls.length).toBeGreaterThan(0);
+    expect(invalidations.mock.calls.length).toBeGreaterThan(0);
   });
 
   // ── email.sent ──
@@ -244,7 +188,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "sent", 1]);
     expect(listData?.threads).toHaveLength(1);
     expect(listData?.threads[0].id).toBe("t2");
@@ -267,7 +211,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].labels).toContain("starred");
   });
@@ -287,7 +231,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].labels).not.toContain("starred");
   });
@@ -309,7 +253,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].labels).toContain("muted");
   });
@@ -329,7 +273,7 @@ describe("WSSync event handling", () => {
       payload: { thread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].labels).not.toContain("muted");
   });
@@ -351,7 +295,7 @@ describe("WSSync event handling", () => {
       domain_id: "d1",
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].unread_count).toBe(0);
 
@@ -375,7 +319,7 @@ describe("WSSync event handling", () => {
       domain_id: "d1",
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads[0].unread_count).toBe(1);
 
@@ -402,7 +346,7 @@ describe("WSSync event handling", () => {
       payload: { thread: archivedThread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     // Thread should be removed from inbox since it no longer has the inbox label
     expect(listData?.threads).toHaveLength(0);
@@ -428,7 +372,7 @@ describe("WSSync event handling", () => {
       payload: { thread: trashedThread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads).toHaveLength(0);
   });
@@ -450,7 +394,7 @@ describe("WSSync event handling", () => {
       domain_id: "d1",
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     expect(listData?.threads).toHaveLength(0);
     expect(listData?.total).toBe(0);
@@ -483,7 +427,7 @@ describe("WSSync event handling", () => {
       },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     // t1 and t2 should be removed from inbox (archive removes inbox label)
     expect(listData?.threads).toHaveLength(1);
@@ -514,7 +458,7 @@ describe("WSSync event handling", () => {
       },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     // Both should be removed from inbox (trash makes them not belong in inbox view)
     expect(listData?.threads).toHaveLength(0);
@@ -534,12 +478,7 @@ describe("WSSync event handling", () => {
       },
     });
 
-    // Should call setQueryData for the thread detail
-    expect(setQueryDataCalls.length).toBeGreaterThan(0);
-    const call = setQueryDataCalls.find(
-      (c) => JSON.stringify(c.queryKey) === JSON.stringify(["threads", "detail", "t1"])
-    );
-    expect(call).toBeTruthy();
+    expect(writes).toHaveBeenCalledWith(["threads", "detail", "t1"], expect.any(Function));
   });
 
   // ── sync.completed ──
@@ -550,10 +489,10 @@ describe("WSSync event handling", () => {
     fireEvent({ event: "sync.completed" });
 
     // Should invalidate thread lists and domain unread counts
-    const threadListInvalidate = invalidateQueriesCalls.find(
+    const threadListInvalidate = invalidations.mock.calls.map(([filter]) => filter!).find(
       (c) => JSON.stringify(c.queryKey) === JSON.stringify(["threads", "list"])
     );
-    const unreadInvalidate = invalidateQueriesCalls.find(
+    const unreadInvalidate = invalidations.mock.calls.map(([filter]) => filter!).find(
       (c) => JSON.stringify(c.queryKey) === JSON.stringify(["domains", "unreadCounts"])
     );
     expect(threadListInvalidate).toBeTruthy();
@@ -615,7 +554,7 @@ describe("WSSync event handling", () => {
       payload: { plan: "pro" },
     });
 
-    const billingInvalidate = invalidateQueriesCalls.find(
+    const billingInvalidate = invalidations.mock.calls.map(([filter]) => filter!).find(
       (c) => JSON.stringify(c.queryKey) === JSON.stringify(["billing"])
     );
     expect(billingInvalidate).toBeTruthy();
@@ -637,7 +576,7 @@ describe("WSSync event handling", () => {
     );
 
     // Should also invalidate domains list
-    const domainInvalidate = invalidateQueriesCalls.find(
+    const domainInvalidate = invalidations.mock.calls.map(([filter]) => filter!).find(
       (c) => JSON.stringify(c.queryKey) === JSON.stringify(["domains", "list"])
     );
     expect(domainInvalidate).toBeTruthy();
@@ -681,7 +620,7 @@ describe("WSSync event handling", () => {
       expect.stringContaining("example.com")
     );
 
-    const domainInvalidate = invalidateQueriesCalls.find(
+    const domainInvalidate = invalidations.mock.calls.map(([filter]) => filter!).find(
       (c) => JSON.stringify(c.queryKey) === JSON.stringify(["domains", "list"])
     );
     expect(domainInvalidate).toBeTruthy();
@@ -727,7 +666,7 @@ describe("WSSync event handling", () => {
       payload: { thread: movedThread },
     });
 
-    expect(setQueriesDataCalls.length).toBeGreaterThan(0);
+    expectListWrite();
     const listData = getCacheData<ThreadListResponse>(["threads", "list", "d1", "inbox", 1]);
     // Thread moved to trash, so it should be removed from inbox
     expect(listData?.threads).toHaveLength(0);

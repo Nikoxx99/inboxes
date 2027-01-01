@@ -17,7 +17,7 @@ import (
 func TestDomainList_Success(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListDomainsFn: func(ctx context.Context, orgID string, includeHidden bool) ([]map[string]any, error) {
 				return []map[string]any{
 					{"id": "d1", "domain": "example.com", "status": "verified"},
@@ -47,7 +47,7 @@ func TestDomainList_Success(t *testing.T) {
 func TestDomainListAll_Success(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ListDomainsFn: func(ctx context.Context, orgID string, includeHidden bool) ([]map[string]any, error) {
 				if !includeHidden {
 					t.Error("ListAll: expected includeHidden=true")
@@ -80,7 +80,7 @@ func TestDomainListAll_Success(t *testing.T) {
 func TestDomainSoftDelete_Success(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SoftDeleteDomainFn: func(ctx context.Context, domainID, orgID string) (int64, error) {
 				return 1, nil
 			},
@@ -104,7 +104,7 @@ func TestDomainSoftDelete_Success(t *testing.T) {
 func TestDomainSoftDelete_NotFound(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			SoftDeleteDomainFn: func(ctx context.Context, domainID, orgID string) (int64, error) {
 				return 0, nil
 			},
@@ -128,7 +128,7 @@ func TestDomainReorder_Success(t *testing.T) {
 	t.Parallel()
 	reorderCalled := false
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			ReorderDomainsFn: func(ctx context.Context, orgID string, order []store.DomainOrder) error {
 				reorderCalled = true
 				if len(order) != 2 {
@@ -156,7 +156,7 @@ func TestDomainReorder_Success(t *testing.T) {
 func TestDomainCreate_MissingDomain(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	body := `{"domain":""}`
 	req := httptest.NewRequest("POST", "/domains", strings.NewReader(body))
@@ -176,7 +176,7 @@ func TestDomainCreate_MissingDomain(t *testing.T) {
 func TestDomainUpdateVisibility_EmptyList(t *testing.T) {
 	t.Parallel()
 	h := &DomainHandler{
-		Store: &store.MockStore{},
+		Store: &MockStore{},
 	}
 	body := `{"visible":[]}`
 	req := httptest.NewRequest("PUT", "/domains/visibility", strings.NewReader(body))
@@ -195,7 +195,7 @@ func TestDomainUpdateVisibility_Success(t *testing.T) {
 	t.Parallel()
 	updateCalled := false
 	h := &DomainHandler{
-		Store: &store.MockStore{
+		Store: &MockStore{
 			UpdateDomainVisibilityFn: func(ctx context.Context, orgID string, visible []string) error {
 				updateCalled = true
 				if len(visible) != 2 {

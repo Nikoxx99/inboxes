@@ -361,4 +361,76 @@ describe("ThreadToolbar", () => {
     );
     expect(screen.getByTitle("Report spam")).toBeInTheDocument();
   });
+
+  it("omits select-all-pages banner when onToggleSelectAllPages is not provided", () => {
+    render(
+      <ThreadToolbar
+        {...baseProps}
+        allSelected={true}
+        selectAllPages={true}
+        onToggleSelectAllPages={undefined}
+        total={100}
+        limit={50}
+      />
+    );
+    expect(
+      screen.queryByText(/Select all 100 conversations/)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/All 100 conversations are selected/)
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes dropdown menus on Escape and keeps only one open at a time", () => {
+    render(
+      <ThreadToolbar
+        {...baseProps}
+        selectedIds={new Set(["t1"])}
+        hasSelection={true}
+        onSnooze={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByTitle("Snooze"));
+    expect(screen.getByText("Later today")).toBeInTheDocument();
+
+    // Opening Move closes Snooze
+    fireEvent.click(screen.getByTitle("Move to (v)"));
+    expect(screen.queryByText("Later today")).not.toBeInTheDocument();
+    expect(screen.getByText("Archive")).toBeInTheDocument();
+
+    // Escape closes Move
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Archive")).not.toBeInTheDocument();
+  });
+
+  it("closes selection-scoped menus when selection clears so they do not reopen later", () => {
+    const { rerender } = render(
+      <ThreadToolbar
+        {...baseProps}
+        selectedIds={new Set(["t1"])}
+        hasSelection={true}
+      />
+    );
+    fireEvent.click(screen.getByTitle("Move to (v)"));
+    expect(screen.getByText("Archive")).toBeInTheDocument();
+
+    // Clear selection
+    rerender(
+      <ThreadToolbar
+        {...baseProps}
+        selectedIds={new Set()}
+        hasSelection={false}
+      />
+    );
+
+    // Select again — Move menu must stay closed
+    rerender(
+      <ThreadToolbar
+        {...baseProps}
+        selectedIds={new Set(["t2"])}
+        hasSelection={true}
+      />
+    );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 });

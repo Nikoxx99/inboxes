@@ -1,9 +1,6 @@
 "use client";
 
-// Settings → Agents: connect MCP agents (Claude Code, Codex, opencode),
-// manage per-user agent credentials, and (admins) the org-level send switch.
-
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,19 +30,36 @@ function apiBase(): string {
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Failed to copy to clipboard");
+    }
+  }
+
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-xs"
-          onClick={() => {
-            navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
+          aria-label={`Copy ${label}`}
+          onClick={handleCopy}
         >
           {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
         </Button>
@@ -63,6 +77,7 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
   const [freshKey, setFreshKey] = useState<{ name: string; key: string } | null>(null);
   const [sendEnabled, setSendEnabled] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -100,12 +115,15 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
   }
 
   async function revokeKey(id: string) {
+    setRevokingId(id);
     try {
       await api.delete(`/api/agent-keys/${id}`);
       setKeys((prev) => prev.filter((k) => k.id !== id));
       toast.success("Revoked");
     } catch {
       toast.error("Failed to revoke");
+    } finally {
+      setRevokingId(null);
     }
   }
 
@@ -177,18 +195,25 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center gap-2">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createKey();
+            }}
+          >
             <Input
               value={newKeyName}
               onChange={(e) => setNewKeyName(e.target.value)}
               placeholder="Key name, e.g. claude-code laptop"
+              aria-label="API key name"
               maxLength={100}
             />
-            <Button onClick={createKey} disabled={creating}>
+            <Button type="submit" disabled={creating}>
               {creating ? <Spinner className="mr-2" /> : null}
               Create
             </Button>
-          </div>
+          </form>
 
           {freshKey && (
             <div className="border-l-2 border-warning bg-plate p-3 space-y-2">
@@ -224,6 +249,8 @@ export function AgentsTab({ isAdmin }: { isAdmin: boolean }) {
                     variant="ghost"
                     size="sm"
                     className="text-destructive"
+                    disabled={revokingId === k.id}
+                    aria-label={`Revoke ${k.name || "key"}`}
                     onClick={() => revokeKey(k.id)}
                   >
                     <Trash2 className="h-4 w-4" />
