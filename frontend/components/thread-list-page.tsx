@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useThreadList, useStarThread, useThreadAction, useBulkAction } from "@/hooks/use-threads";
 import { useThreadSelection } from "@/hooks/use-thread-selection";
@@ -76,7 +76,6 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
   const params = useParams();
   const domainId = params.domainId as string;
   const qc = useQueryClient();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -94,10 +93,12 @@ function ThreadListPageInner({ label, title, subtitle }: ThreadListPageProps) {
       }
       const qs = sp.toString();
       const url = qs ? `${pathname}?${qs}` : pathname;
-      if (push) router.push(url, { scroll: false });
-      else router.replace(url, { scroll: false });
+      // The list, the reading pane and the search live in the browser. A router
+      // navigation would wait for a server response with nothing new in it.
+      if (push) window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
     },
-    [searchParams, pathname, router]
+    [searchParams, pathname]
   );
 
   const [focusedIndex, setFocusedIndex] = useState(-1);

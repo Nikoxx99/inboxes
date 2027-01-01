@@ -183,6 +183,15 @@ describe("ThreadListPage", () => {
     cleanup();
   });
 
+  it("opens a conversation in the browser history without a server navigation", () => {
+    const push = vi.spyOn(window.history, "pushState");
+    renderWithQuery(<ThreadListPage label="inbox" title="Inbox" />);
+    fireEvent.click(screen.getAllByText("Folder Thread 1")[0]);
+    expect(push).toHaveBeenCalledWith(null, "", "/d/d1/inbox?thread=f1");
+    expect(mockPush).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
   it("never offers select-all-pages during search and only sends visible selected ids on bulk action", async () => {
     currentSearchParams = new URLSearchParams("q=invoice");
     renderWithQuery(<ThreadListPage label="inbox" title="Inbox" />);
