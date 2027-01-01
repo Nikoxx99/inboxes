@@ -11,6 +11,13 @@ import { PaymentWall } from "@/components/payment-wall";
 import { SessionExpiredModal } from "@/components/session-expired-modal";
 import { WSSync } from "@/hooks/use-ws-sync";
 
+// React suspends on the page while hydrating. When that happens directly inside
+// a DOM element, React retries the element from the wrong position, reports a
+// mismatch (#418) and renders the page again from scratch.
+function Page({ children }: { children: React.ReactNode }) {
+  return children;
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
@@ -23,7 +30,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <PreferencesProvider>
               <div className="flex h-screen flex-col">
                 <BillingBanner />
-                <div className="min-h-0 flex-1">{children}</div>
+                <div className="min-h-0 flex-1">
+                  <Page>{children}</Page>
+                </div>
               </div>
             </PreferencesProvider>
           </DomainProvider>
